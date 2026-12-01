@@ -743,10 +743,10 @@ def most_probable_isotopic_composition(*args, **kwargs):
                    else Composition(*args, **kwargs))
 
     # Removing isotopes from the composition.
-    for isotope_string in composition:
+    for isotope_string in list(composition):
         element_name, isotope_num = _parse_isotope_string(isotope_string)
         if isotope_num:
-            composition[element_name] += composition.pop(isotope_string)
+            composition[element_name] = composition.get(element_name, 0) + composition.pop(isotope_string)
 
     mass_data = kwargs.get('mass_data', nist_mass)
     elements_with_isotopes = kwargs.get('elements_with_isotopes')
@@ -758,14 +758,18 @@ def most_probable_isotopic_composition(*args, **kwargs):
             first_iso, second_iso = sorted([(i[0], i[1][1]) for i in mass_data[element_name].items() if i[0]],
                 key=lambda x: -x[1])[:2]
 
+            # The number of the second isotopes is the mode of the binomial
+            # distribution over the two isotopes.
+            n = composition[element_name]
+            n_second = int(math.floor((n + 1) * second_iso[1] / (first_iso[1] + second_iso[1])))
+
             # Write the number of isotopes of the most abundant type.
             first_iso_str = _make_isotope_string(element_name, first_iso[0])
-            isotopic_composition[first_iso_str] = int(math.ceil(
-                composition[element_name])) * first_iso[1]
+            isotopic_composition[first_iso_str] = n - n_second
 
             # Write the number of the second isotopes.
             second_iso_str = _make_isotope_string(element_name, second_iso[0])
-            isotopic_composition[second_iso_str] = composition[element_name] - isotopic_composition[first_iso_str]
+            isotopic_composition[second_iso_str] = n_second
         else:
             isotopic_composition[element_name] = composition[element_name]
 
