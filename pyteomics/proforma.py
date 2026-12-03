@@ -1190,10 +1190,11 @@ class MassModification(TagBase):
         return self.__class__(self.value, [e.copy() for e in self.extra], self.group_id)
 
     def _format_main(self):
-        if self.value >= 0:
-            return ('+{0:0.{1}f}'.format(self.value, self._significant_figures)).rstrip('0').rstrip('.')
-        else:
-            return ('{0:0.{1}f}'.format(self.value, self._significant_figures)).rstrip('0').rstrip('.')
+        # adding 0.0 turns -0.0 into 0.0; only trailing zeros after a decimal point may be stripped
+        text = '{0:+.{1}f}'.format(self.value + 0.0, self._significant_figures)
+        if '.' in text:
+            text = text.rstrip('0').rstrip('.')
+        return text
 
     @property
     def provider(self):
