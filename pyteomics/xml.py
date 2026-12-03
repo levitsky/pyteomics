@@ -739,7 +739,10 @@ class CVParamParser(XML):
             unit_accesssion = attribs.get('unitAccession')
             unit_name = attribs.get('unitName')
             if self.cv is not None and unit_name is None and unit_accesssion is not None:
-                unit_name = self.cv[unit_accesssion].name
+                try:
+                    unit_name = self.cv[unit_accesssion].name
+                except KeyError:  # a term missing from the loaded CV, e.g. a newer one
+                    unit_name = None
             unit_info = unit_name or unit_accesssion
         return unit_info
 
@@ -753,8 +756,11 @@ class CVParamParser(XML):
 
         # check for type information in CV
         if self.cv is not None and 'accession' in attribs and 'value' in attribs and attribs.get('cvRef') in {'PSI-MS', 'MS'}:
-            entity = self.cv[attribs['accession']]
-            for r in entity.relationship:
+            try:
+                entity = self.cv[attribs['accession']]
+            except KeyError:  # a term missing from the loaded CV, e.g. a newer one
+                entity = None
+            for r in (entity.relationship if entity is not None else ()):
                 if isinstance(r, HasValueTypeRelationship):
                     for type_name, types in self._cvparam_types.items():
                         if r.value_type.id in types:
