@@ -71,6 +71,13 @@ class QvalueTest(unittest.TestCase):
         q = aux.qvalues(self.psms, key=self.key, is_decoy=self.is_decoy, remove_decoy=False, full_output=True)
         self._run_check(q, 2)
 
+    def test_qvalues_full_output_with_array_keys(self):
+        psms = [(1., False), (2., True), (3., False)]
+        q = aux.qvalues(psms, key=[1., 2., 3.], is_decoy=[False, True, False], full_output=True)
+        self.assertEqual(list(q['psm']), psms)
+        f = aux.filter(psms, key=[1., 2., 3.], is_decoy=[False, True, False], fdr=1)
+        self.assertEqual(list(f['psm']), [psms[0], psms[2]])
+
     def test_qvalues_pep_full_output(self):
         q = aux.qvalues(self.psms, pep=self.pep, full_output=True)
         self._run_check_pep(q)
