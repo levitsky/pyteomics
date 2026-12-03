@@ -1,4 +1,4 @@
-5.1a1
+5.1a2
 -----
 
  - Fix :py:mod:`ms1` and :py:mod:`ms2` to ensure array alignment (`#228 <https://github.com/levitsky/pyteomics/pull/228>`_ by KBS).
