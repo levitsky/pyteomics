@@ -425,6 +425,20 @@ class ProFormaTest(unittest.TestCase):
         c = ChargeState(2, None)
         self.assertEqual(str(c), '2')
 
+    def test_copy(self):
+        for text in ("<[Carbamidomethyl]@C>PEPC", "PE(PT)[+1]IDE", "[Acetyl]-PEPTIDE-[Amidated]"):
+            parsed = ProForma.parse(text)
+            copied = parsed.copy()
+            self.assertEqual(copied, parsed)
+            self.assertEqual(str(copied), str(parsed))
+        # a slice has no terminal modifications on the side that was cut
+        sliced = ProForma.parse("[Acetyl]-PEPTIDE")[1:]
+        self.assertEqual(sliced.copy(), sliced)
+        # the copy does not share its intervals with the original
+        parsed = ProForma.parse("PE(PT)[+1]IDE")
+        parsed.copy().intervals[0].start = 0
+        self.assertEqual(parsed.intervals[0].start, 2)
+
     def test_composition_fixed(self):
         sequences = ['<[UNIMOD:4]@C>ATPEILTCNSIGCLK']
         aa_comp = std_aa_comp.copy()
