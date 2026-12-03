@@ -377,7 +377,7 @@ class FilterTest(unittest.TestCase):
                        dict(pep=self.pep, fdr=0.02, full_output=True)]:
             np.random.shuffle(psms)
             before = psms[:]
-            if kwargs.pop('full_output', False):
+            if kwargs.get('full_output', False):
                 aux.filter(psms, **kwargs)
             else:
                 with aux.filter(psms, full_output=False, **kwargs) as f:
@@ -403,9 +403,9 @@ class FilterTest(unittest.TestCase):
     def test_filter_does_not_mutate_input_dataframe(self):
         dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64),
                  ('is decoy', np.bool_)]
-        for kwargs in [dict(key='score', is_decoy='is decoy', fdr=0.5),
+        for kwargs in [dict(key='score', is_decoy='is decoy', fdr=0.5, full_output=False),
                        dict(key='score', is_decoy='is decoy', fdr=0.5, full_output=True),
-                       dict(key='score', pep='pep', fdr=0.02),
+                       dict(key='score', pep='pep', fdr=0.02, full_output=False),
                        dict(key='score', pep='pep', fdr=0.02, full_output=True)]:
             for index in [pd.RangeIndex(52), ['x', 'y'] * 26]:  # unique and duplicate labels
                 psms = pd.DataFrame(
@@ -413,10 +413,10 @@ class FilterTest(unittest.TestCase):
                               for s, l, p in self.psms], dtype=dtype),
                     index=index)
                 before = psms.copy(deep=True)
-                if kwargs.pop('full_output', False):
+                if kwargs['full_output']:
                     aux.filter(psms, **kwargs)
                 else:
-                    with aux.filter(psms, full_output=False, **kwargs) as f:
+                    with aux.filter(psms, **kwargs) as f:
                         list(f)
                 pd.testing.assert_frame_equal(psms, before)
 
