@@ -277,6 +277,7 @@ class TagBase(object):
             TagTypeEnum.psimod,
             TagTypeEnum.custom,
             TagTypeEnum.resid,
+            TagTypeEnum.xlmod,
         )
 
     def find_modification(self) -> Optional["TagBase"]:
@@ -1494,6 +1495,7 @@ class CustomModification(ModificationBase):
 
     prefix_name = 'Custom'
     short_prefix = 'C'
+    _tag_type = TagTypeEnum.custom
 
     @classmethod
     def register(cls, name, state: Dict[str, Any], **kwargs):

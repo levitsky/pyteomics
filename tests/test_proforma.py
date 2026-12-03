@@ -14,7 +14,7 @@ from pyteomics.proforma import (
     UnimodModification, ModificationTarget, ResidModification,
     AdductParser, ChargeState, proteoforms, _coerce_string_to_modification,
     std_aa_comp, obo_cache, process_tag_tokens, peptidoforms,
-    modifications_equivalent, DEFAULT_MASS_TOLERANCE)
+    modifications_equivalent, DEFAULT_MASS_TOLERANCE, CustomModification)
 from pyteomics import mass
 
 
@@ -1311,6 +1311,12 @@ class IsEquivalentTest(unittest.TestCase):
         # So are two bare shifts, which are compared with each other by mass.
         self.assertTrue(ProForma.parse("PEPM[+15.995]K").is_equivalent("PEPM[+15.9949]K",
                                                                       allow_mass_shifts=False))
+
+    def test_custom_modification_is_not_skipped(self):
+        CustomModification.register("CountedMod", {"mass": 100.0})
+        self.addCleanup(CustomModification.resolver.store.pop, "CountedMod")
+        self.assertTrue(ProForma.parse("PEPT[Custom:CountedMod]IDE").sequence[3][1][0].is_modification())
+        self.assertFalse(ProForma.parse("PEPT[Custom:CountedMod]IDE").is_equivalent("PEPTIDE"))
 
     def test_mass_tolerance(self):
         reference = ProForma.parse("PEPM[UNIMOD:35]K")
