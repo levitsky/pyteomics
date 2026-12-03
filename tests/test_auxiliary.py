@@ -185,6 +185,49 @@ class QvalueTest(unittest.TestCase):
             q1 = aux.qvalues(psms, key=op.itemgetter('expect'), is_decoy=tandem.is_decoy)
         self.assertTrue(np.allclose(q0['q'], q1['q']))
 
+    def test_qvalues_do_not_mutate_input_list(self):
+        for kwargs in [dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=True),
+                       dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1),
+                       dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1,
+                            full_output=True),
+                       dict(pep=self.pep),
+                       dict(pep=self.pep, full_output=True)]:
+            psms = list(self.psms)
+            np.random.shuffle(psms)
+            before = psms[:]
+            aux.qvalues(psms, **kwargs)
+            self.assertEqual(psms, before)
+
+    def test_qvalues_do_not_mutate_input_array(self):
+        dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
+        for kwargs in [dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=True),
+                       dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1),
+                       dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1,
+                            full_output=True),
+                       dict(pep=self.pep),
+                       dict(pep=self.pep, full_output=True)]:
+            psms = np.array(list(self.psms), dtype=dtype)
+            before = psms.copy()
+            aux.qvalues(psms, **kwargs)
+            self.assertTrue(np.array_equal(psms, before))
+
+    def test_qvalues_do_not_mutate_input_dataframe(self):
+        dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
+        for kwargs in [dict(key=self.key_df, is_decoy=self.is_decoy_df, remove_decoy=True),
+                       dict(key=self.key_df, is_decoy=self.is_decoy_df, remove_decoy=False,
+                            formula=1),
+                       dict(key=self.key_df, is_decoy=self.is_decoy_df, remove_decoy=False,
+                            formula=1, full_output=True),
+                       dict(pep=self.pep_df),
+                       dict(pep=self.pep_df, full_output=True)]:
+            np.random.shuffle(psms)
+            arr = np.array(list(psms), dtype=dtype)
+            for index in [pd.RangeIndex(52), ['x', 'y'] * 26]:  # unique and duplicate labels
+                frame = pd.DataFrame(arr, index=index)
+                before = frame.copy(deep=True)
+                aux.qvalues(frame, **kwargs)
+                pd.testing.assert_frame_equal(frame, before)
+
 
 class FilterTest(unittest.TestCase):
     key = staticmethod(op.itemgetter(0))
@@ -323,6 +366,60 @@ class FilterTest(unittest.TestCase):
 
     def test_filter_pep(self):
         self._run_check_pep(self.psms, pep=self.pep)
+
+    def test_filter_does_not_mutate_input_list(self):
+        for kwargs in [dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, formula=2),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5,
+                            remove_decoy=False, formula=1),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, remove_decoy=False),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, full_output=True),
+                       dict(pep=self.pep, fdr=0.02),
+                       dict(pep=self.pep, fdr=0.02, full_output=True)]:
+            psms = list(self.psms)
+            np.random.shuffle(psms)
+            before = psms[:]
+            if kwargs.pop('full_output', False):
+                aux.filter(psms, **kwargs)
+            else:
+                with aux.filter(psms, full_output=False, **kwargs) as f:
+                    list(f)
+            self.assertEqual(psms, before)
+
+    def test_filter_does_not_mutate_input_array(self):
+        dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
+        for kwargs in [dict(key='score', is_decoy=self.is_decoy, fdr=0.5),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, full_output=True),
+                       dict(key='score', pep=self.pep, fdr=0.02),
+                       dict(key='score', pep='pep', fdr=0.02, full_output=True)]:
+            psms = np.array(list(self.psms), dtype=dtype)
+            before = psms.copy()
+            if kwargs.pop('full_output', False):
+                aux.filter(psms, **kwargs)
+            else:
+                with aux.filter(psms, full_output=False, **kwargs) as f:
+                    list(f)
+            self.assertTrue(np.array_equal(psms, before))
+
+    def test_filter_does_not_mutate_input_dataframe(self):
+        dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64),
+                 ('is decoy', np.bool_)]
+        for kwargs in [dict(key='score', is_decoy='is decoy', fdr=0.5),
+                       dict(key='score', is_decoy='is decoy', fdr=0.5, full_output=True),
+                       dict(key='score', pep='pep', fdr=0.02),
+                       dict(key='score', pep='pep', fdr=0.02, full_output=True)]:
+            for index in [pd.RangeIndex(52), ['x', 'y'] * 26]:  # unique and duplicate labels
+                psms = pd.DataFrame(
+                    np.array([(s, l, p, self.is_decoy((s, l, p)))
+                              for s, l, p in self.psms], dtype=dtype),
+                    index=index)
+                before = psms.copy(deep=True)
+                if kwargs.pop('full_output', False):
+                    aux.filter(psms, **kwargs)
+                else:
+                    with aux.filter(psms, full_output=False, **kwargs) as f:
+                        list(f)
+                pd.testing.assert_frame_equal(psms, before)
 
     def test_filter_chain(self):
         f = aux.filter.chain(self.psms, self.psms, key=self.key, is_decoy=self.is_decoy, fdr=0.5)
