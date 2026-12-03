@@ -490,7 +490,7 @@ def gravy(sequence, hydropathicity=hydropathicity_KD):
 
     Examples
     >>> gravy('PEPTIDE')
-    -1.4375
+    -1.4142857142857144
     """
     try:
         return sum(hydropathicity[aa] for aa in sequence) / len(sequence)
