@@ -3943,6 +3943,116 @@ def to_proforma(
     return "".join(primary)
 
 
+DEFAULT_MASS_TOLERANCE = 0.01
+
+
+def _aggregate_modifications(tags: Optional[Iterable[TagBase]], ignore_missing: bool = False
+                             ) -> Tuple[Optional[Composition], float]:
+    """
+    Sum the elemental composition and the mass shift of the modifications in one scope.
+
+    A scope is a single residue, a terminus, or any other place where several tags
+    stack and together describe one chemical change.
+
+    Parameters
+    ----------
+    tags : :class:`~.Iterable` of :class:`TagBase`, optional
+        The tags found at one scope. Tags which are not modifications, such as
+        :class:`InformationTag` or :class:`LocalizationMarker`, are skipped.
+    ignore_missing : bool, optional
+        If :const:`True`, tags which cannot be resolved are skipped. If :const:`False`
+        (default), a :class:`ModificationMassNotFoundError` is raised for them.
+
+    Returns
+    -------
+    composition : :class:`~.Composition` or None
+        The summed composition, or :const:`None` when any tag in the scope has no
+        composition, as a bare mass shift does.
+    mass : float
+        The summed monoisotopic mass shift.
+    """
+    composition = Composition()
+    resolved_composition = True
+    mass = 0.0
+    for tag in tags or ():
+        modification = tag.find_modification()
+        if modification is None:
+            continue
+        try:
+            mass += modification.mass
+        except (ProFormaError, KeyError, AttributeError) as err:
+            if ignore_missing:
+                continue
+            raise ModificationMassNotFoundError(
+                f"No mass found for tag {modification}") from err
+        if not resolved_composition:
+            continue
+        if not modification.has_composition():
+            resolved_composition = False
+            continue
+        try:
+            tag_composition = modification.composition
+        except (ProFormaError, KeyError, AttributeError):
+            tag_composition = None
+        if tag_composition is None:
+            resolved_composition = False
+        else:
+            composition += tag_composition
+    return (composition if resolved_composition else None), mass
+
+
+def _composition_items(composition: Composition) -> Dict[str, int]:
+    """Drop zero counts so that two compositions reached by different routes compare equal."""
+    return {element: count for element, count in composition.items() if count}
+
+
+def modifications_equivalent(tags_a: Optional[Iterable[TagBase]],
+                             tags_b: Optional[Iterable[TagBase]],
+                             mass_tolerance: float = DEFAULT_MASS_TOLERANCE,
+                             allow_mass_shifts: bool = True,
+                             ignore_missing: bool = False) -> bool:
+    """
+    Test whether two collections of tags describe the same chemical change.
+
+    The tags are compared as a sum, not one by one, so a single combined tag is
+    equivalent to the stacked tags that add up to it: ``[Formula:H-2C1O1]`` is
+    equivalent to ``[UNIMOD:5][UNIMOD:385]``.
+
+    Use this when aligning residues yourself. To compare whole peptidoforms, see
+    :meth:`ProForma.is_equivalent`.
+
+    Parameters
+    ----------
+    tags_a, tags_b : :class:`~.Iterable` of :class:`TagBase`, optional
+        The two collections of tags to compare. Tags which are not modifications
+        are skipped.
+    mass_tolerance : float, optional
+        The absolute tolerance in daltons used when the comparison falls back to
+        mass. Defaults to :const:`DEFAULT_MASS_TOLERANCE`.
+    allow_mass_shifts : bool, optional
+        If :const:`True` (default), a side carrying a bare mass shift, which has no
+        composition, may match a side whose composition is known, by comparing their
+        masses within `mass_tolerance`. If :const:`False`, the two sides must both
+        resolve to a composition to be equivalent.
+    ignore_missing : bool, optional
+        If :const:`True`, tags which cannot be resolved are skipped. If :const:`False`
+        (default), a :class:`ModificationMassNotFoundError` is raised for them.
+
+    Returns
+    -------
+    bool
+
+    .. versionadded:: 5.1
+    """
+    composition_a, mass_a = _aggregate_modifications(tags_a, ignore_missing)
+    composition_b, mass_b = _aggregate_modifications(tags_b, ignore_missing)
+    if composition_a is not None and composition_b is not None:
+        return _composition_items(composition_a) == _composition_items(composition_b)
+    if not allow_mass_shifts and (composition_a is None) != (composition_b is None):
+        return False
+    return abs(mass_a - mass_b) <= mass_tolerance
+
+
 class _ProFormaProperty(Generic[T]):
     def __init__(self, name):
         self.name = name
@@ -4091,6 +4201,152 @@ class ProForma(object):
 
     def __ne__(self, other):
         return not self == other
+
+    def _modifications_at(self, index: int, amino_acid: str,
+                          tags: Optional[List[TagBase]], length: int) -> List[TagBase]:
+        """The tags at one residue, including any fixed modifications which apply there."""
+        applied = list(tags or ())
+        for rule in self.fixed_modifications:
+            if rule.is_valid(amino_acid, index == 0, index == length - 1):
+                applied.append(rule.modification_tag)
+        return applied
+
+    def _intervals_equivalent(self, other: "ProForma", compare: Callable[..., bool]) -> bool:
+        """Compare tagged intervals, requiring the same spans and equivalent tags on each."""
+        def spans(peptidoform: "ProForma") -> Dict[Tuple[int, Optional[int], bool], List[TagBase]]:
+            grouped: Dict[Tuple[int, Optional[int], bool], List[TagBase]] = {}
+            for interval in peptidoform.intervals:
+                key = (interval.start, interval.end, interval.ambiguous)
+                grouped.setdefault(key, []).extend(interval.tags or ())
+            return grouped
+
+        mine, theirs = spans(self), spans(other)
+        if set(mine) != set(theirs):
+            return False
+        return all(compare(mine[key], theirs[key]) for key in mine)
+
+    def is_equivalent(self, other: Union["ProForma", str, None],
+                      mass_tolerance: float = DEFAULT_MASS_TOLERANCE,
+                      allow_mass_shifts: bool = True,
+                      include_labile: bool = True,
+                      include_unlocalized: bool = True,
+                      include_intervals: bool = True,
+                      include_isotopes: bool = True,
+                      include_charge: bool = False,
+                      ignore_missing: bool = False) -> bool:
+        """
+        Test whether this peptidoform and `other` describe the same molecule, however each is written.
+
+        ProForma lets one peptidoform be written in several ways: a Unimod accession, a
+        modification name, a formula, a bare mass shift, or several stacked tags against
+        one combined tag. :meth:`__eq__` compares the parse tree, so those spellings are
+        not equal to it. This method compares what they describe instead.
+
+        The residues must match exactly and in order. At every residue, every terminus and
+        every other scope the modifications are compared as a *sum*, so stacked tags are
+        equivalent to the one combined tag that adds up to them. Where every tag in a scope
+        resolves to an elemental composition the compositions must match; where one does
+        not, as a bare mass shift does not, the masses are compared within `mass_tolerance`.
+
+        Equating I with L, or deamidated N and Q with D and E, is a scoring choice rather
+        than a ProForma one, and stays with the caller.
+
+        Parameters
+        ----------
+        other : :class:`ProForma` or str
+            The peptidoform to compare against. A string is parsed first.
+        mass_tolerance : float, optional
+            The absolute tolerance in daltons used when a scope is compared by mass.
+            Defaults to :const:`DEFAULT_MASS_TOLERANCE`, which is wide enough for the
+            three decimal places mass shifts are usually written with.
+        allow_mass_shifts : bool, optional
+            If :const:`True` (default), a bare mass shift may match a modification whose
+            composition is known, by mass. If :const:`False`, both sides of a scope must
+            resolve to a composition for that scope to be equivalent.
+        include_labile : bool, optional
+            Compare labile modifications, as a sum over all of them. Defaults to :const:`True`.
+        include_unlocalized : bool, optional
+            Compare unlocalized modifications, as a sum over all of them. Defaults to :const:`True`.
+        include_intervals : bool, optional
+            Compare tagged intervals. Two peptidoforms are equivalent only if their intervals
+            cover the same spans and each span carries equivalent tags, so an uncertain
+            localization is never equivalent to a definite one. If :const:`False`, interval
+            tags are left out of the comparison rather than moved onto a residue.
+            Defaults to :const:`True`.
+        include_isotopes : bool, optional
+            Require the same stable isotope labels. The labels are compared as written and
+            are not applied to the sequence first. Defaults to :const:`True`.
+        include_charge : bool, optional
+            Compare the charge state and its adducts. Defaults to :const:`False`, so that
+            the neutral molecule is compared, as in :meth:`composition`.
+        ignore_missing : bool, optional
+            If :const:`True`, tags which cannot be resolved are skipped. If :const:`False`
+            (default), a :class:`ModificationMassNotFoundError` is raised for them.
+
+        Returns
+        -------
+        bool
+
+        Examples
+        --------
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[Oxidation]K")
+        True
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[Formula:O]K")
+        True
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[+15.995]K")
+        True
+        >>> ProForma.parse("[Formula:H-2C1O1]-PEPTIDE").is_equivalent("[UNIMOD:5][UNIMOD:385]-PEPTIDE")
+        True
+
+        The same mass at a different position is a different molecule:
+
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPMK[UNIMOD:35]")
+        False
+
+        See Also
+        --------
+        modifications_equivalent
+
+        .. versionadded:: 5.1
+        """
+        if other is None:
+            return False
+        if isinstance(other, str):
+            other = self.parse(other)
+
+        if [aa for aa, _ in self.sequence] != [aa for aa, _ in other.sequence]:
+            return False
+
+        if include_isotopes and (sorted(isotope.isotope for isotope in self.isotopes) !=
+                                 sorted(isotope.isotope for isotope in other.isotopes)):
+            return False
+
+        if include_charge and self.charge_state != other.charge_state:
+            return False
+
+        compare = partial(modifications_equivalent,
+                          mass_tolerance=mass_tolerance,
+                          allow_mass_shifts=allow_mass_shifts,
+                          ignore_missing=ignore_missing)
+
+        length = len(self.sequence)
+        for i, ((amino_acid, tags), (_, other_tags)) in enumerate(zip(self.sequence, other.sequence)):
+            if not compare(self._modifications_at(i, amino_acid, tags, length),
+                           other._modifications_at(i, amino_acid, other_tags, length)):
+                return False
+
+        if not compare(self.n_term, other.n_term):
+            return False
+        if not compare(self.c_term, other.c_term):
+            return False
+        if include_labile and not compare(self.labile_modifications, other.labile_modifications):
+            return False
+        if include_unlocalized and not compare(self.unlocalized_modifications,
+                                               other.unlocalized_modifications):
+            return False
+        if include_intervals and not self._intervals_equivalent(other, compare):
+            return False
+        return True
 
     def __iter__(self):
         return iter(self.sequence)

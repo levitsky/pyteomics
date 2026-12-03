@@ -13,7 +13,8 @@ from pyteomics.proforma import (
     ModificationRule, StableIsotope, GenericModification, Composition, to_proforma, ModificationMassNotFoundError,
     UnimodModification, ModificationTarget, ResidModification,
     AdductParser, ChargeState, proteoforms, _coerce_string_to_modification,
-    std_aa_comp, obo_cache, process_tag_tokens, peptidoforms)
+    std_aa_comp, obo_cache, process_tag_tokens, peptidoforms,
+    modifications_equivalent, DEFAULT_MASS_TOLERANCE)
 from pyteomics import mass
 
 
@@ -1252,6 +1253,160 @@ class ProteoformsFunctionTest(unittest.TestCase):
         pf = ProForma.parse(seq)
         forms = list(proteoforms(pf, variable_modifications=variable_mods, expand_rules=True))
         self.assertEqual(len(forms), (limit + 1) ** nsites)  # all combinations of 0 to `limit` phosphos on each S or T
+
+
+
+class IsEquivalentTest(unittest.TestCase):
+    """Two peptidoforms describe the same molecule however each one is written."""
+
+    def test_same_modification_written_four_ways(self):
+        reference = ProForma.parse("PEPM[UNIMOD:35]K")
+        for spelling in ("PEPM[UNIMOD:35]K", "PEPM[Oxidation]K", "PEPM[Formula:O]K", "PEPM[+15.995]K"):
+            self.assertTrue(reference.is_equivalent(spelling), spelling)
+            self.assertTrue(ProForma.parse(spelling).is_equivalent(reference), spelling)
+
+    def test_stacked_tags_equal_one_combined_tag(self):
+        combined = ProForma.parse("[Formula:H-2C1O1]-QAATMESLTPLLINLAK")
+        stacked = ProForma.parse("[UNIMOD:5][UNIMOD:385]-QAATMESLTPLLINLAK")
+        self.assertNotEqual(combined, stacked)
+        self.assertTrue(combined.is_equivalent(stacked))
+        self.assertTrue(stacked.is_equivalent(combined))
+
+    def test_c_terminal_stacked_tags(self):
+        self.assertTrue(ProForma.parse("PEPTIDE-[Formula:O]").is_equivalent("PEPTIDE-[+15.9949]"))
+
+    def test_fixed_modification_is_applied_first(self):
+        self.assertTrue(ProForma.parse("<[UNIMOD:4]@C>PEPC").is_equivalent("PEPC[UNIMOD:4]"))
+        self.assertTrue(ProForma.parse("PEPC[UNIMOD:4]").is_equivalent("<[UNIMOD:4]@C>PEPC"))
+
+    def test_accepts_a_string(self):
+        self.assertTrue(ProForma.parse("PEPTIDE").is_equivalent("PEPTIDE"))
+
+    def test_none_is_not_equivalent(self):
+        self.assertFalse(ProForma.parse("PEPTIDE").is_equivalent(None))
+
+    def test_different_residues(self):
+        self.assertFalse(ProForma.parse("PEPTIDE").is_equivalent("PEPTIDK"))
+
+    def test_different_length(self):
+        self.assertFalse(ProForma.parse("PEPTIDE").is_equivalent("PEPTIDEK"))
+
+    def test_same_mass_at_a_different_position(self):
+        self.assertFalse(ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPMK[UNIMOD:35]"))
+
+    def test_different_modification(self):
+        self.assertFalse(ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[UNIMOD:1]K"))
+
+    def test_terminal_modification_is_not_a_residue_modification(self):
+        self.assertFalse(ProForma.parse("[UNIMOD:1]-PEPTIDE").is_equivalent("P[UNIMOD:1]EPTIDE"))
+
+    def test_information_tags_are_ignored(self):
+        self.assertTrue(ProForma.parse("PEPT[UNIMOD:21|INFO:from the search]IDE").is_equivalent("PEPT[Phospho]IDE"))
+
+    def test_allow_mass_shifts_false_rejects_a_bare_shift(self):
+        reference = ProForma.parse("PEPM[UNIMOD:35]K")
+        self.assertFalse(reference.is_equivalent("PEPM[+15.995]K", allow_mass_shifts=False))
+        # Two resolvable spellings are still equivalent.
+        self.assertTrue(reference.is_equivalent("PEPM[Oxidation]K", allow_mass_shifts=False))
+        # So are two bare shifts, which are compared with each other by mass.
+        self.assertTrue(ProForma.parse("PEPM[+15.995]K").is_equivalent("PEPM[+15.9949]K",
+                                                                      allow_mass_shifts=False))
+
+    def test_mass_tolerance(self):
+        reference = ProForma.parse("PEPM[UNIMOD:35]K")
+        self.assertTrue(reference.is_equivalent("PEPM[+15.995]K", mass_tolerance=DEFAULT_MASS_TOLERANCE))
+        self.assertFalse(reference.is_equivalent("PEPM[+15.995]K", mass_tolerance=1e-6))
+
+    def test_unresolvable_tag_raises(self):
+        with self.assertRaises(ModificationMassNotFoundError):
+            ProForma.parse("PEPT[NotARealModification]IDE").is_equivalent("PEPTIDE")
+
+    def test_unresolvable_tag_ignored(self):
+        self.assertTrue(ProForma.parse("PEPT[NotARealModification]IDE").is_equivalent(
+            "PEPTIDE", ignore_missing=True))
+
+    def test_charge_is_ignored_by_default(self):
+        self.assertTrue(ProForma.parse("PEPTIDE/2").is_equivalent("PEPTIDE/3"))
+        self.assertFalse(ProForma.parse("PEPTIDE/2").is_equivalent("PEPTIDE/3", include_charge=True))
+        self.assertTrue(ProForma.parse("PEPTIDE/2").is_equivalent("PEPTIDE/2", include_charge=True))
+
+    def test_labile_modifications(self):
+        self.assertFalse(ProForma.parse("{Glycan:Hex}PEPTIDE").is_equivalent("PEPTIDE"))
+        self.assertTrue(ProForma.parse("{Glycan:Hex}PEPTIDE").is_equivalent("PEPTIDE", include_labile=False))
+        self.assertTrue(ProForma.parse("{Glycan:Hex}PEPTIDE").is_equivalent("{Formula:C6H10O5}PEPTIDE"))
+
+    def test_unlocalized_modifications(self):
+        self.assertFalse(ProForma.parse("[UNIMOD:21]?PEPTIDE").is_equivalent("PEPTIDE"))
+        self.assertTrue(ProForma.parse("[UNIMOD:21]?PEPTIDE").is_equivalent(
+            "PEPTIDE", include_unlocalized=False))
+        self.assertTrue(ProForma.parse("[UNIMOD:21]?PEPTIDE").is_equivalent("[Phospho]?PEPTIDE"))
+
+    def test_unlocalized_is_not_localized(self):
+        """An uncertain localization is a different statement from a definite one."""
+        self.assertFalse(ProForma.parse("[UNIMOD:21]?PEPTIDE").is_equivalent("PEPT[UNIMOD:21]IDE"))
+
+    def test_intervals_must_cover_the_same_span(self):
+        self.assertTrue(ProForma.parse("PEP(TIDE)[+10]").is_equivalent("PEP(TIDE)[+10]"))
+        self.assertFalse(ProForma.parse("PEP(TIDE)[+10]").is_equivalent("PEPT[+10]IDE"))
+        self.assertFalse(ProForma.parse("PEP(TIDE)[+10]").is_equivalent("P(EPTIDE)[+10]"))
+        # include_intervals=False drops the interval tags from the comparison
+        # entirely; it does not move them onto a residue.
+        self.assertTrue(ProForma.parse("PEP(TIDE)[+10]").is_equivalent("PEPTIDE",
+                                                                      include_intervals=False))
+        self.assertFalse(ProForma.parse("PEP(TIDE)[+10]").is_equivalent("PEPT[+10]IDE",
+                                                                       include_intervals=False))
+
+    def test_isotope_labels(self):
+        self.assertFalse(ProForma.parse("<13C>PEPTIDE").is_equivalent("PEPTIDE"))
+        self.assertTrue(ProForma.parse("<13C>PEPTIDE").is_equivalent("PEPTIDE", include_isotopes=False))
+        self.assertTrue(ProForma.parse("<13C>PEPTIDE").is_equivalent("<13C>PEPTIDE"))
+
+    def test_equivalence_is_weaker_than_equality(self):
+        """Everything equal is equivalent, but not the other way round."""
+        pairs = [
+            ("PEPM[UNIMOD:35]K", "PEPM[Oxidation]K"),
+            ("[Formula:H-2C1O1]-PEPTIDE", "[UNIMOD:5][UNIMOD:385]-PEPTIDE"),
+        ]
+        for a, b in pairs:
+            left, right = ProForma.parse(a), ProForma.parse(b)
+            self.assertNotEqual(left, right)
+            self.assertTrue(left.is_equivalent(right))
+
+    def test_is_reflexive(self):
+        for sequence in ("PEPTIDE", "PEPM[UNIMOD:35]K", "<[UNIMOD:4]@C>PEPC/2",
+                         "{Glycan:Hex}[UNIMOD:21]?PEP(TIDE)[+10]"):
+            peptidoform = ProForma.parse(sequence)
+            self.assertTrue(peptidoform.is_equivalent(peptidoform), sequence)
+
+
+class ModificationsEquivalentTest(unittest.TestCase):
+    """The tag-level helper, for callers which align residues themselves."""
+
+    @staticmethod
+    def tags_at(sequence, index):
+        return ProForma.parse(sequence).sequence[index][1]
+
+    def test_sums_stacked_tags(self):
+        combined = ProForma.parse("[Formula:H-2C1O1]-PEPTIDE").n_term
+        stacked = ProForma.parse("[UNIMOD:5][UNIMOD:385]-PEPTIDE").n_term
+        self.assertTrue(modifications_equivalent(combined, stacked))
+
+    def test_empty_scopes(self):
+        self.assertTrue(modifications_equivalent(None, None))
+        self.assertTrue(modifications_equivalent([], None))
+        self.assertFalse(modifications_equivalent(self.tags_at("PEPM[UNIMOD:35]K", 3), None))
+
+    def test_mass_shift_against_composition(self):
+        unimod = self.tags_at("PEPM[UNIMOD:35]K", 3)
+        shift = self.tags_at("PEPM[+15.995]K", 3)
+        self.assertTrue(modifications_equivalent(unimod, shift))
+        self.assertFalse(modifications_equivalent(unimod, shift, allow_mass_shifts=False))
+
+    def test_unresolvable_tag(self):
+        unknown = self.tags_at("PEPT[NotARealModification]IDE", 3)
+        with self.assertRaises(ModificationMassNotFoundError):
+            modifications_equivalent(unknown, None)
+        self.assertTrue(modifications_equivalent(unknown, None, ignore_missing=True))
 
 
 if __name__ == '__main__':

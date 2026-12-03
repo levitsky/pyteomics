@@ -32,6 +32,10 @@
    (`#248 <https://github.com/levitsky/pyteomics/pull/248>`_ by Bharat Kaurav).
  - Read cvParams with terms missing from the loaded controlled vocabulary
    (`#292 <https://github.com/levitsky/pyteomics/pull/292>`_ by Jeroen Van Goey).
+ - Add :py:meth:`ProForma.is_equivalent` and :py:func:`proforma.modifications_equivalent`, which compare
+   peptidoforms by the molecule they describe rather than by how it is written, so that a Unimod accession,
+   a modification name, a formula, a bare mass shift and a stack of tags can all be recognised as the same
+   thing (`#232 <https://github.com/levitsky/pyteomics/issues/232>`_ by Jeroen Van Goey).
 
 
 5.0.2
