@@ -108,6 +108,7 @@ key, mass of the most abundant isotope and 1.0 abundance.
 """
 
 PROTON = 'H+'
+ELECTRON = 'e-'
 
 
 def _make_isotope_string(element_name, isotope_num):
@@ -433,6 +434,11 @@ class Composition(BasicComposition):
                     charge, carrier_charge))
             num = charge // carrier_charge
             carrier_mass = carrier_comp.mass(mass_data=mass_data, average=average, charge=0)
+            if any(carrier_comp.values()) and PROTON not in carrier_comp and ELECTRON not in carrier_comp:
+                # A carrier given as a formula, such as "H+" or "Na+", is an ion:
+                # it has lost (or gained) one electron per unit of charge.
+                electron_data = mass_data if ELECTRON in mass_data else nist_mass
+                carrier_mass -= carrier_charge * electron_data[ELECTRON][0][0]
 
         if charge and (composition is None or not composition['H+']):
             mass += carrier_mass * num
@@ -467,11 +473,15 @@ class Composition(BasicComposition):
             Examples of `charge_carrier`: "H+", "NH3+"
             (here, 3 is part of the composition, and + is a single charge),
             "Fe+2" ("Fe" is the formula and "+2" is the charge).
+            The carrier is an ion, so its mass is that of the formula less one electron
+            per unit of charge: "H+" is the same as the default proton.
             .. note :: `charge` must be a multiple of `charge_carrier` charge.
 
             If dict, it is the atomic composition of the group.
             In this case, the charge can be passed separately as `carrier_charge`
             or it will be deduced from the number of protons in `charge_carrier`.
+            Unless the composition contains protons ("H+") or electrons ("e-"),
+            one electron mass per unit of `carrier_charge` is subtracted from it, as for a string.
         carrier_charge : int, optional
             Charge of the charge carrier group (if `charge_carrier` is specified
             as a composition dict).
@@ -640,6 +650,8 @@ def calculate_mass(*args, **kwargs):
         Examples of `charge_carrier`: "H+", "NH3+"
         (here, 3 is part of the composition, and + is a single charge),
         "Fe+2" ("Fe" is the formula and "+2" is the charge).
+        The carrier is an ion, so its mass is that of the formula less one electron
+        per unit of charge: "H+" is the same as the default proton.
 
         .. note ::
             `charge` must be a multiple of `charge_carrier` charge.
@@ -647,6 +659,8 @@ def calculate_mass(*args, **kwargs):
         If dict, it is the atomic composition of the group.
         In this case, the charge can be passed separately as `carrier_charge`
         or it will be deduced from the number of protons in `charge_carrier`.
+        Unless the composition contains protons ("H+") or electrons ("e-"),
+        one electron mass per unit of `carrier_charge` is subtracted from it, as for a string.
     carrier_charge : int, optional
         Charge of the charge carrier group (if `charge_carrier` is specified
         as a composition dict).
