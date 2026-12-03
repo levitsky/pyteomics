@@ -86,6 +86,11 @@ class QvalueTest(unittest.TestCase):
         self._run_check(q, 1)
         self.assertTrue(q['psm'].dtype == dtype)
 
+    def test_qvalues_and_filter_of_empty_structured_array(self):
+        psms = np.array([(1., False), (2., True)], dtype=[('s', float), ('d', bool)])[:0]
+        self.assertIn('q', aux.qvalues(psms, key='s', is_decoy='d', full_output=True).dtype.names)
+        self.assertEqual(len(aux.filter(psms, key='s', is_decoy='d', fdr=0.01)), 0)
+
     def test_qvalues_pep_from_numpy(self):
         dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
         psms = np.array(list(self.psms), dtype=dtype)
