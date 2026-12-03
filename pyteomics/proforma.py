@@ -3948,10 +3948,30 @@ def to_proforma(
 DEFAULT_MASS_TOLERANCE = 0.01
 
 
+class _ScopeModifications(NamedTuple):
+    """What the modifications in one scope add up to, split by how each one can be compared."""
+
+    composition: Composition
+    """The summed composition of the tags whose composition is known."""
+    uncomposed: Counter
+    """How many times each tag occurs whose vocabulary gives a mass but no composition, by its key."""
+    shift_count: int
+    """How many bare mass shifts there are."""
+    shift_mass: float
+    """The summed mass of the bare mass shifts."""
+    mass: float
+    """The summed mass of every tag."""
+
+    @property
+    def resolved(self) -> bool:
+        """Whether every tag in the scope resolved to a composition."""
+        return not self.uncomposed and not self.shift_count
+
+
 def _aggregate_modifications(tags: Optional[Iterable[TagBase]], ignore_missing: bool = False
-                             ) -> Tuple[Optional[Composition], float]:
+                             ) -> _ScopeModifications:
     """
-    Sum the elemental composition and the mass shift of the modifications in one scope.
+    Sum the modifications in one scope.
 
     A scope is a single residue, a terminus, or any other place where several tags
     stack and together describe one chemical change.
@@ -3967,40 +3987,40 @@ def _aggregate_modifications(tags: Optional[Iterable[TagBase]], ignore_missing: 
 
     Returns
     -------
-    composition : :class:`~.Composition` or None
-        The summed composition, or :const:`None` when any tag in the scope has no
-        composition, as a bare mass shift does.
-    mass : float
-        The summed monoisotopic mass shift.
+    :class:`_ScopeModifications`
     """
     composition = Composition()
-    resolved_composition = True
+    uncomposed = Counter()
+    shift_mass = 0.0
+    shift_count = 0
     mass = 0.0
     for tag in tags or ():
         modification = tag.find_modification()
         if modification is None:
             continue
         try:
-            mass += modification.mass
+            tag_mass = modification.mass
         except (ProFormaError, KeyError, AttributeError) as err:
             if ignore_missing:
                 continue
             raise ModificationMassNotFoundError(
                 f"No mass found for tag {modification}") from err
-        if not resolved_composition:
+        mass += tag_mass
+        if isinstance(modification, MassModification):
+            shift_mass += tag_mass
+            shift_count += 1
             continue
-        if not modification.has_composition():
-            resolved_composition = False
-            continue
-        try:
-            tag_composition = modification.composition
-        except (ProFormaError, KeyError, AttributeError):
-            tag_composition = None
+        tag_composition = None
+        if modification.has_composition():
+            try:
+                tag_composition = modification.composition
+            except (ProFormaError, KeyError, AttributeError):
+                tag_composition = None
         if tag_composition is None:
-            resolved_composition = False
+            uncomposed[modification.key] += 1
         else:
             composition += tag_composition
-    return (composition if resolved_composition else None), mass
+    return _ScopeModifications(composition, uncomposed, shift_count, shift_mass, mass)
 
 
 def _composition_items(composition: Composition) -> Dict[str, int]:
@@ -4032,10 +4052,13 @@ def modifications_equivalent(tags_a: Optional[Iterable[TagBase]],
         The absolute tolerance in daltons used when the comparison falls back to
         mass. Defaults to :const:`DEFAULT_MASS_TOLERANCE`.
     allow_mass_shifts : bool, optional
-        If :const:`True` (default), a side carrying a bare mass shift, which has no
-        composition, may match a side whose composition is known, by comparing their
-        masses within `mass_tolerance`. If :const:`False`, the two sides must both
-        resolve to a composition to be equivalent.
+        If :const:`True` (default), when either side has a tag without a composition,
+        such as a bare mass shift, the two sides are compared by mass within
+        `mass_tolerance`. If :const:`False`, the parts of each side are compared
+        separately and nothing with a composition is matched by mass: the tags
+        whose composition is known must sum to the same composition, the tags
+        whose vocabulary gives no composition must be the same modifications, and
+        the bare mass shifts must sum to the same mass within `mass_tolerance`.
     ignore_missing : bool, optional
         If :const:`True`, tags which cannot be resolved are skipped. If :const:`False`
         (default), a :class:`ModificationMassNotFoundError` is raised for them.
@@ -4046,13 +4069,15 @@ def modifications_equivalent(tags_a: Optional[Iterable[TagBase]],
 
     .. versionadded:: 5.1
     """
-    composition_a, mass_a = _aggregate_modifications(tags_a, ignore_missing)
-    composition_b, mass_b = _aggregate_modifications(tags_b, ignore_missing)
-    if composition_a is not None and composition_b is not None:
-        return _composition_items(composition_a) == _composition_items(composition_b)
-    if not allow_mass_shifts and (composition_a is None) != (composition_b is None):
-        return False
-    return abs(mass_a - mass_b) <= mass_tolerance
+    scope_a = _aggregate_modifications(tags_a, ignore_missing)
+    scope_b = _aggregate_modifications(tags_b, ignore_missing)
+    if scope_a.resolved and scope_b.resolved:
+        return _composition_items(scope_a.composition) == _composition_items(scope_b.composition)
+    if allow_mass_shifts:
+        return abs(scope_a.mass - scope_b.mass) <= mass_tolerance
+    return (_composition_items(scope_a.composition) == _composition_items(scope_b.composition)
+            and scope_a.uncomposed == scope_b.uncomposed
+            and abs(scope_a.shift_mass - scope_b.shift_mass) <= mass_tolerance)
 
 
 class _ProFormaProperty(Generic[T]):
@@ -4263,8 +4288,11 @@ class ProForma(object):
             three decimal places mass shifts are usually written with.
         allow_mass_shifts : bool, optional
             If :const:`True` (default), a bare mass shift may match a modification whose
-            composition is known, by mass. If :const:`False`, both sides of a scope must
-            resolve to a composition for that scope to be equivalent.
+            composition is known, by mass. If :const:`False`, nothing with a composition
+            is matched by mass: in each scope the known compositions must be equal, the
+            modifications whose vocabulary gives no composition must be the same ones, and
+            only the bare mass shifts are compared with each other by mass. See
+            :func:`modifications_equivalent`.
         include_labile : bool, optional
             Compare labile modifications, as a sum over all of them. Defaults to :const:`True`.
         include_unlocalized : bool, optional

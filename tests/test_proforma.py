@@ -1312,11 +1312,31 @@ class IsEquivalentTest(unittest.TestCase):
         self.assertTrue(ProForma.parse("PEPM[+15.995]K").is_equivalent("PEPM[+15.9949]K",
                                                                       allow_mass_shifts=False))
 
+    def test_allow_mass_shifts_false_compares_terms_without_composition_by_identity(self):
+        # Two terms whose vocabulary gives a mass but no composition.
+        CustomModification.register("SameMassA", {"mass": 100.0})
+        CustomModification.register("SameMassB", {"mass": 100.0})
+        self.addCleanup(CustomModification.resolver.store.pop, "SameMassA")
+        self.addCleanup(CustomModification.resolver.store.pop, "SameMassB")
+        a = ProForma.parse("PEPT[Custom:SameMassA]IDE")
+        self.assertFalse(a.is_equivalent("PEPT[Custom:SameMassB]IDE", allow_mass_shifts=False))
+        self.assertFalse(a.is_equivalent("PEPT[+100]IDE", allow_mass_shifts=False))
+        self.assertTrue(a.is_equivalent("PEPT[Custom:SameMassA]IDE", allow_mass_shifts=False))
+        # With mass shifts allowed, they are compared by mass.
+        self.assertTrue(a.is_equivalent("PEPT[Custom:SameMassB]IDE"))
+
     def test_custom_modification_is_not_skipped(self):
         CustomModification.register("CountedMod", {"mass": 100.0})
         self.addCleanup(CustomModification.resolver.store.pop, "CountedMod")
         self.assertTrue(ProForma.parse("PEPT[Custom:CountedMod]IDE").sequence[3][1][0].is_modification())
         self.assertFalse(ProForma.parse("PEPT[Custom:CountedMod]IDE").is_equivalent("PEPTIDE"))
+
+    def test_allow_mass_shifts_false_keeps_a_stacked_shift_off_a_composition(self):
+        # [Oxidation][+10] has the same mass as [+25.995], but its oxygen cannot be matched by mass.
+        stacked = ProForma.parse("PEPM[Oxidation][+10]K")
+        self.assertTrue(stacked.is_equivalent("PEPM[+25.995]K"))
+        self.assertFalse(stacked.is_equivalent("PEPM[+25.995]K", allow_mass_shifts=False))
+        self.assertTrue(stacked.is_equivalent("PEPM[Formula:O][+10.0001]K", allow_mass_shifts=False))
 
     def test_mass_tolerance(self):
         reference = ProForma.parse("PEPM[UNIMOD:35]K")
