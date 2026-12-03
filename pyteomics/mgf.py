@@ -599,7 +599,10 @@ def get_spectrum(source, title, *args, **kwargs):
 
     """
     with read(source, *args, **kwargs) as f:
-        return f[title]
+        try:
+            return f[title]
+        except KeyError:  # documented to return None for a title that is not found
+            return None
 
 
 @aux._keepstate
