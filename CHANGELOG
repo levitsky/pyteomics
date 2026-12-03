@@ -1,5 +1,5 @@
-5.0.3a5
--------
+5.1a1
+-----
 
  - Fix :py:mod:`ms1` and :py:mod:`ms2` to ensure array alignment (`#228 <https://github.com/levitsky/pyteomics/pull/228>`_ by KBS).
  - Add support for Path-like arguments for all parsers and other small fixes (`234 <https://github.com/levitsky/pyteomics/pull/234>`_ by Chris Arthur).
@@ -16,6 +16,16 @@
  - Rename the parameter in :py:meth:`MzMLb.get_by_id` to `elem_id`.
  - Remove duplicate terminal peptides from the output of :py:func:`parser.xcleave`
    (`#244 <https://github.com/levitsky/pyteomics/pull/244>`_ by Sriz Debnath).
+ - Fix a bug affecting the correctness of :py:func:`auxiliary.filter` and its format-specific variants with `full_output=False`
+   (`#242 <https://github.com/levitsky/pyteomics/pull/242>`_ by Ricardo Pinho and Lev Levitsky).
+ - Write RTINSECONDS ranges in :py:func:`mgf.write` (`#238 <https://github.com/levitsky/pyteomics/pull/238>`_ by Ricardo Pinho).
+ - Fix default legend formatting in :py:func:`pylab_aux.scatter_trend`.
+ - Add ``xscale`` and ``yscale`` parameters to :py:func:`pylab_aux.scatter_trend`,
+   applying the corresponding transformations before the regression and plotting
+   with the given axis scaling.
+ - Fix :py:class:`MzMLb` membership tests (`#240 <https://github.com/levitsky/pyteomics/pull/240>`_ by Ricardo Pinho).
+ - Use the supplied charge state in :py:meth:`ProForma.composition` (`#241 <https://github.com/levitsky/pyteomics/pull/241>`_ by Ricardo Pinho).
+ - Apply ProForma fixed terminal modifications only at the specified terminus (`#239 <https://github.com/levitsky/pyteomics/pull/239>`_ by Ricardo Pinho).
 
 
 5.0.2
