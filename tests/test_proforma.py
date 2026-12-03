@@ -249,6 +249,13 @@ class ProFormaTest(unittest.TestCase):
 
 
 
+    def test_negative_charge_state_mz(self):
+        # without adducts, a negative charge state means lost protons, as in mass.calculate_mass
+        parsed = ProForma.parse("PEPTIDE/-2")
+        self.assertTrue(parsed.charge_state.is_complete())
+        self.assertEqual(str(parsed), "PEPTIDE/-2")
+        self.assertAlmostEqual(parsed.mz(), mass.calculate_mass(sequence="PEPTIDE", charge=-2))
+
     def test_charge_adducts(self):
         sequences = ['PEPTIDE/1[+2Na+,-H+]', 'PEPTIDE/-1[+e-]', 'PEPTIDE/1[+2H+,+e-]']
         charges = [1, -1, 1]
