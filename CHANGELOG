@@ -1,6 +1,8 @@
 5.1a4
 -----
 
+ - Preserve equals signs in MGF header values during reading and writing
+   (`#250 <https://github.com/levitsky/pyteomics/pull/250>`_ by Ricardo Pinho).
  - Fix :py:mod:`ms1` and :py:mod:`ms2` to ensure array alignment (`#228 <https://github.com/levitsky/pyteomics/pull/228>`_ by KBS).
  - Add support for Path-like arguments for all parsers and other small fixes (`234 <https://github.com/levitsky/pyteomics/pull/234>`_ by Chris Arthur).
  - Speed up :py:func:`parser.coverage_mask` (`#229 <https://github.com/levitsky/pyteomics/pull/229>`_ by Bharat Kaurav).
