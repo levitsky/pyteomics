@@ -3006,6 +3006,7 @@ class Parser:
     def handle_post_interval_tag(self, c: str):
         if c == "[":
             self.state = INTERVAL_TAG
+            self.depth = 1
         elif c in self._VALID_AA:
             self.current_aa = c
             self.state = SEQ
@@ -3055,6 +3056,7 @@ class Parser:
         elif c == "[":
             self.current_tag.bound()
             self.state = TAG_BEFORE
+            self.depth = 1
         else:
             raise ProFormaError(
                 f"Error In State {self.state}, unexpected {c} found at index {self.index}",
