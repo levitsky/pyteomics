@@ -15,7 +15,7 @@
  - Docstring fixes (`#237 <https://github.com/levitsky/pyteomics/pull/237>`_ by Dylan Pulver).
  - Rename the parameter in :py:meth:`MzMLb.get_by_id` to `elem_id`.
  - Fix a bug affecting the correctness of :py:func:`auxiliary.filter` and its format-specific variants with `full_output=False`
-   (`#242 <https://github.com/levitsky/pyteomics/pull/242>`_).
+   (`#242 <https://github.com/levitsky/pyteomics/pull/242>`_ by Ricardo Pinho and Lev Levitsky).
  - Write RTINSECONDS ranges in :py:func:`mgf.write` (`#238 <https://github.com/levitsky/pyteomics/pull/238>`_ by Ricardo Pinho).
  - Fix default legend formatting in :py:func:`pylab_aux.scatter_trend`.
  - Add ``xscale`` and ``yscale`` parameters to :py:func:`pylab_aux.scatter_trend`,
