@@ -39,6 +39,13 @@ class ParserTest(unittest.TestCase):
             [('H-', 'z', 'P'), ('E',), ('P',), ('z', 'T'), ('I',), ('D',), ('z', 'E', '-OH')],
             parser.parse('zPEPzTIDzE', True, True, labels=parser.std_labels + ['z']))
 
+    def test_parse_single_terminal_group_without_labels(self):
+        self.assertEqual(parser.parse('Ac-PEPTIDE'), ['Ac-', 'P', 'E', 'P', 'T', 'I', 'D', 'E'])
+        self.assertEqual(parser.parse('Ac-PEPTIDE'), parser.parse('Ac-PEPTIDE-OH'))
+        self.assertEqual(parser.parse('PEPTIDE-NH2'), parser.parse('H-PEPTIDE-NH2'))
+        with self.assertRaises(PyteomicsError):
+            parser.parse('Ac-PEPTIDE', labels=parser.std_labels)
+
     def test_parse_label_check(self):
         labels = parser.std_labels + ['pS']
         for split in (False, True):
