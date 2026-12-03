@@ -258,6 +258,12 @@ class ProFormaTest(unittest.TestCase):
             self.assertEqual(i.charge_state.charge, charge)
             self.assertEqual(i.charge_state.adducts, adducts)
 
+    def test_adducts_after_c_terminal_or_interval_tag(self):
+        for text in ("PEP-[+1]/[Na:z+1]", "(PEP)[+1]/[Na:z+1]", "PEP-[Amidated]/2[Na+]"):
+            parsed = ProForma.parse(text)
+            self.assertEqual(parsed.charge_state.adducts[0].name, "Na", text)
+        self.assertEqual(ProForma.parse("PEP-[+1]/[Na:z+1]").charge_state.charge, 1)
+
     def test_chimeric_parse_requires_opt_in(self):
         with self.assertRaisesRegex(ProFormaError, 'chimeric=True'):
             parse('PEPTIDE+ELVIS')

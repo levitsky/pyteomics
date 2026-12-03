@@ -3020,6 +3020,7 @@ class Parser:
         elif c == "/":
             self.state = CHARGE_START
             self.charge_buffer = NumberParser()
+            self.adduct_buffer = AdductParser()
         elif c == "+":
             self._handle_chimeric_separator()
         elif c == "(":
@@ -3136,6 +3137,7 @@ class Parser:
         if c == "/":
             self.state = CHARGE_START
             self.charge_buffer = NumberParser()
+            self.adduct_buffer = AdductParser()
         elif c == "+":
             self._handle_chimeric_separator()
         elif c == "[":
