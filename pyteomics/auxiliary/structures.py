@@ -228,6 +228,10 @@ class BasicComposition(defaultdict, Counter):
         other_items = {i for i in other.items() if i[1]}
         return self_items == other_items
 
+    def __ne__(self, other):
+        # Counter.__ne__ would compare zero counts that __eq__ ignores
+        return not self == other
+
     # override default behavior:
     # we don't want to add 0's to the dictionary
     def __missing__(self, key):
