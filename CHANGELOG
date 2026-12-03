@@ -1,4 +1,4 @@
-5.1a3
+5.1a4
 -----
 
  - Fix :py:mod:`ms1` and :py:mod:`ms2` to ensure array alignment (`#228 <https://github.com/levitsky/pyteomics/pull/228>`_ by KBS).
@@ -28,6 +28,8 @@
  - Apply ProForma fixed terminal modifications only at the specified terminus (`#239 <https://github.com/levitsky/pyteomics/pull/239>`_ by Ricardo Pinho).
  - Respect fixed intercept `b` in :py:func:`auxiliary.linear_regression` when `a` is not given
    (`#248 <https://github.com/levitsky/pyteomics/pull/248>`_ by Bharat Kaurav).
+ - Read cvParams with terms missing from the loaded controlled vocabulary
+   (`#292 <https://github.com/levitsky/pyteomics/pull/292>`_ by Jeroen Van Goey).
 
 
 5.0.2
