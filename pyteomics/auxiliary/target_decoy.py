@@ -88,6 +88,7 @@ def _calculate_qvalues(scores, isdecoy, peps=False, **kwargs):
 
 
 def _qvalues_df(psms, keyf, isdecoy, _return_order=False, **kwargs):
+    # warning: this internal function will mutate `psms` in place with ``_return_order=True``
     full = kwargs.get('full_output', False)
     remove_decoy = kwargs.get('remove_decoy', False)
     peps = kwargs.get('pep')
