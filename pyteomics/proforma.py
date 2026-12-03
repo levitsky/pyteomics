@@ -2151,16 +2151,13 @@ class TaggedInterval(object):
         if not valid:
             return None
         new = self.copy()
-        if start is not None:
-            diff = self.start - start
-            if diff < 0:
-                diff = 0
-            new.start = diff
-        if end is not None:
-            width = min(new.end, end) - self.start
-        else:
-            width = self.end - max(start, self.start)
-        new.end = new.start + width
+        start = 0 if start is None else start
+        end = self.end if end is None else end
+        # the part of the interval inside [start, end), in the coordinates of the slice
+        new.start = max(self.start, start) - start
+        new.end = min(self.end, end) - start
+        if new.end <= new.start:  # nothing of the interval is left, as in an empty slice
+            return None
         return new
 
 
@@ -4034,23 +4031,27 @@ class ProForma(object):
 
     def __getitem__(self, i: Union[int, slice]):
         if isinstance(i, slice):
+            n = len(self)
+            # negative or missing bounds become positions in the sequence
+            start, stop, step = i.indices(n)
+            if step != 1:
+                raise ValueError("Slicing a ProForma sequence with a step is not supported")
+            stop = max(start, stop)
             props = self.properties.copy()
             ivs = []
             for iv in props['intervals']:
-                iv = iv._update_coordinates_sliced(
-                    i.start, i.stop)
+                iv = iv._update_coordinates_sliced(start, stop)
                 if iv is None:
                     continue
                 ivs.append(iv)
             props['intervals'] = ivs
 
-            if not (i.start is None or i.start == 0):
+            if start != 0:
                 props['n_term'] = None
-            n = len(self)
-            if not (i.stop is None or i.stop >= n):
+            if stop < n:
                 props['c_term'] = None
 
-            subseq = self.__class__(self.sequence[i], props)
+            subseq = self.__class__(self.sequence[start:stop], props)
             if subseq.group_ids:
                 kept_group_ids = []
                 for group_id in subseq.group_ids:
