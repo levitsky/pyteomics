@@ -192,7 +192,6 @@ class QvalueTest(unittest.TestCase):
                             full_output=True),
                        dict(pep=self.pep),
                        dict(pep=self.pep, full_output=True)]:
-            psms = list(self.psms)
             np.random.shuffle(psms)
             before = psms[:]
             aux.qvalues(psms, **kwargs)
@@ -200,16 +199,16 @@ class QvalueTest(unittest.TestCase):
 
     def test_qvalues_do_not_mutate_input_array(self):
         dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
+        psm_array = np.array(psms, dtype=dtype)
         for kwargs in [dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=True),
                        dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1),
                        dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1,
                             full_output=True),
                        dict(pep=self.pep),
                        dict(pep=self.pep, full_output=True)]:
-            psms = np.array(list(self.psms), dtype=dtype)
-            before = psms.copy()
-            aux.qvalues(psms, **kwargs)
-            self.assertTrue(np.array_equal(psms, before))
+            before = psm_array.copy()
+            aux.qvalues(psm_array, **kwargs)
+            self.assertTrue(np.array_equal(psm_array, before))
 
     def test_qvalues_do_not_mutate_input_dataframe(self):
         dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
@@ -221,7 +220,7 @@ class QvalueTest(unittest.TestCase):
                        dict(pep=self.pep_df),
                        dict(pep=self.pep_df, full_output=True)]:
             np.random.shuffle(psms)
-            arr = np.array(list(psms), dtype=dtype)
+            arr = np.array(psms, dtype=dtype)
             for index in [pd.RangeIndex(52), ['x', 'y'] * 26]:  # unique and duplicate labels
                 frame = pd.DataFrame(arr, index=index)
                 before = frame.copy(deep=True)
@@ -376,7 +375,6 @@ class FilterTest(unittest.TestCase):
                        dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, full_output=True),
                        dict(pep=self.pep, fdr=0.02),
                        dict(pep=self.pep, fdr=0.02, full_output=True)]:
-            psms = list(self.psms)
             np.random.shuffle(psms)
             before = psms[:]
             if kwargs.pop('full_output', False):
@@ -388,11 +386,12 @@ class FilterTest(unittest.TestCase):
 
     def test_filter_does_not_mutate_input_array(self):
         dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
+        psms = np.array(list(self.psms), dtype=dtype)
         for kwargs in [dict(key='score', is_decoy=self.is_decoy, fdr=0.5),
                        dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, full_output=True),
                        dict(key='score', pep=self.pep, fdr=0.02),
                        dict(key='score', pep='pep', fdr=0.02, full_output=True)]:
-            psms = np.array(list(self.psms), dtype=dtype)
+
             before = psms.copy()
             if kwargs.pop('full_output', False):
                 aux.filter(psms, **kwargs)
