@@ -1,4 +1,4 @@
-5.1a1
+5.1a2
 -----
 
  - Fix :py:mod:`ms1` and :py:mod:`ms2` to ensure array alignment (`#228 <https://github.com/levitsky/pyteomics/pull/228>`_ by KBS).
@@ -14,6 +14,8 @@
  - Speed up sequence parsing (`#230 <https://github.com/levitsky/pyteomics/pull/230>`_ by Bharat Kaurav).
  - Docstring fixes (`#237 <https://github.com/levitsky/pyteomics/pull/237>`_ by Dylan Pulver).
  - Rename the parameter in :py:meth:`MzMLb.get_by_id` to `elem_id`.
+ - Remove duplicate terminal peptides from the output of :py:func:`parser.xcleave` and :py:func:`parser.icleave`
+   (`#244 <https://github.com/levitsky/pyteomics/pull/244>`_ by Sriz Debnath).
  - Fix a bug affecting the correctness of :py:func:`auxiliary.filter` and its format-specific variants with `full_output=False`
    (`#242 <https://github.com/levitsky/pyteomics/pull/242>`_ by Ricardo Pinho and Lev Levitsky).
  - Write RTINSECONDS ranges in :py:func:`mgf.write` (`#238 <https://github.com/levitsky/pyteomics/pull/238>`_ by Ricardo Pinho).
