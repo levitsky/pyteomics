@@ -320,6 +320,20 @@ class MzmlTest(unittest.TestCase):
             param = reader._handle_param(element)
             self.assertEqual(param.value.unit_info, 'm/z')
 
+    def test_cvparam_missing_from_cv(self):
+        # a file can use terms that are newer than the loaded CV
+        xml_str = ('<cvParam cvRef="MS" accession="MS:9999999" name="some new term" value="5.0" '
+                   'unitCvRef="UO" unitAccession="UO:9999999"/>')
+        parser = etree.XMLParser()
+        parser.feed(xml_str)
+        element = parser.close()
+
+        with MzML(self.path) as reader:
+            param = reader._handle_param(element)
+            self.assertEqual(param.name, 'some new term')
+            self.assertEqual(param.value, 5.0)
+            self.assertEqual(param.value.unit_info, 'UO:9999999')
+
     def test_copy_behavior(self):
         with MzML(self.path) as reader:
             creader = copy(reader)
