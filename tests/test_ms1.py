@@ -63,6 +63,12 @@ class MS1Test(unittest.TestCase):
             self.assertEqual(reader._convert_arrays, 0)
             self.assertEqual(data.ms1_spectra_lists, list(reader))
 
+    def test_last_spectrum_with_one_peak(self):
+        from io import StringIO
+        scans = [s['params']['scan'] for s in MS1(StringIO('S\t1\t1\n100 1\nS\t2\t2\n200 2\n'))]
+        self.assertEqual(scans, [('1', '1'), ('2', '2')])
+        self.assertEqual(len(list(MS1(StringIO('S\t1\t1\n100 1\n')))), 1)
+
     def test_mz_only_peak_lines(self):
         # a peak line without intensity must not shift later intensities onto the wrong m/z
         text = 'H\tExtractor\tnone\nS\t1\t1\n100 1\n150\n200 3\n'
