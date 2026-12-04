@@ -2171,7 +2171,7 @@ class Adduct(NamedTuple):
 
     def __str__(self):
         base = f"{self.name}:z{'+' if self.charge > 0 else ''}{self.charge}"
-        if self.count > 1:
+        if self.count != 1:
             return base + f"^{self.count}"
         return base
 
@@ -2329,14 +2329,18 @@ class ChargeState:
         return comp
 
     def format_local(self, local_charge_to_remove: int=0):
+        charge = self.charge - local_charge_to_remove
         if self.adducts and (len(self.adducts) > 1 or self.adducts[0].name != "H"):
             tokens = []
+            if sum(a.charge * a.count for a in self.adducts) != charge:
+                # the adducts do not account for the whole charge, so it is written out
+                tokens.append(f"{charge:d}")
             tokens.append("[")
             tokens.append(",".join((map(str, self.adducts))))
             tokens.append("]")
             return "".join(tokens)
         else:
-            return f"{self.charge - local_charge_to_remove:d}"
+            return f"{charge:d}"
 
     def __str__(self):
         return self.format_local()
@@ -2460,7 +2464,7 @@ class AdductParser(StringParser):
     '''
     token_pattern = re.compile(r'(?P<number>[+-]?\d*)(?P<adduct>[A-Za-z]+)(?P<charge>\d*[+-])')
     token_pattern2 = re.compile(
-        r"(?P<adduct>[0-9A-Za-z\[\]]+):[zZ](?P<charge>(-|\+)\d+)(?:\^(?P<number>\d+))?"
+        r"(?P<adduct>[0-9A-Za-z\[\]]+):[zZ](?P<charge>(-|\+)\d+)(?:\^(?P<number>-?\d+))?"
     )
 
     def parse_form1(self, token: str) -> Optional[Tuple[str, int, int]]:

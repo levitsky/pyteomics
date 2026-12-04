@@ -414,12 +414,20 @@ class ProFormaTest(unittest.TestCase):
         ap.bound()
         ap.buffer.extend('-H+')
         c = ChargeState.from_adducts(ap())
-        self.assertEqual(str(c), "[Na:z+1^2,H:z+1]")
+        # the loss of a proton keeps its negative count, so the charge survives a round trip
+        self.assertEqual(str(c), "[Na:z+1^2,H:z+1^-1]")
         ap = AdductParser("Na:z+1^2")
         ap.bound()
         ap.extend("H:z+1")
         c = ChargeState.from_adducts(ap())
         self.assertEqual(str(c), "[Na:z+1^2,H:z+1]")
+
+    def test_charge_state_round_trip(self):
+        for text, charge in [("PEPTIDE/1[+2Na+,-H+]", 1), ("PEPTIDE/2[Na+]", 2), ("PEPTIDE/[Na:z+1^2,H:z+1^-1]", 1)]:
+            parsed = ProForma.parse(text)
+            again = ProForma.parse(str(parsed))
+            self.assertEqual(again.charge_state.charge, charge, text)
+            self.assertEqual(again.charge_state.adducts, parsed.charge_state.adducts, text)
 
     def test_default_adduct_formatting(self):
         c = ChargeState(2, None)
