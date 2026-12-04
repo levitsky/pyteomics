@@ -431,7 +431,9 @@ def _make_qvalues(read, is_decoy_prefix, is_decoy_suffix, key):
             if _return_order:
                 return scores[q_label], np.empty(0, dtype=np.intp)
             if full and psms is not None:
-                return psms
+                # the q-value field is added as for a non-empty array
+                return np.empty(0, dtype=[(name, psms.dtype.fields[name][0]) for name in psms.dtype.names
+                                          if name != q_label] + [(q_label, np.float64)])
             return scores
 
         if not reverse:
