@@ -435,6 +435,10 @@ class ProFormaTest(unittest.TestCase):
             i = ProForma.parse(seq)
             self.assertEqual(i.composition(), comp)
 
+    def test_composition_of_lowercase_residues(self):
+        self.assertEqual(ProForma.parse("pePTIDE").composition(), ProForma.parse("PEPTIDE").composition())
+        self.assertAlmostEqual(ProForma.parse("pePTIDE").composition().mass(), ProForma.parse("PEPTIDE").mass)
+
     def test_missing_composition(self):
         sequences = ['P[+79.966]EPTIDE']
         comps = [Composition(sequence='PEPTIDE')]
