@@ -99,6 +99,14 @@ class MzTabTest(unittest.TestCase):
             reader.file.close()
         assert len(w) > 0
 
+    def test_empty_cells_at_end_of_line(self):
+        from io import StringIO
+        reader = mztab.MzTab(StringIO('MTD\tmzTab-version\t1.0.0\nMTD\tdescription\t\nCOM\n'
+                                      'PSH\tPSM_ID\tsequence\nPSM\t1\t\n'), table_format='dict')
+        self.assertEqual(reader.metadata['description'], '')
+        self.assertEqual(reader.comments, [''])
+        self.assertEqual(reader.spectrum_match_table['rows'], [{'PSM_ID': 1, 'sequence': ''}])
+
     def test_override(self):
         class OverridingMzTab(mztab.MzTab):
             def mode(self):
