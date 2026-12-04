@@ -330,10 +330,10 @@ def parse(sequence, show_unmodified_termini=False, split=False, allow_unknown_mo
     labels = kwargs.get('labels')
     # labels help save the day when only one terminal group is given
     if c is None and n is not None:
-        if labels is None:
-            labels = std_labels
+        # standard labels help here, but do not restrict the labels allowed below if none were given
+        resolve_labels = std_labels if labels is None else labels
         # we can try to resolve the ambiguity
-        if n != std_nterm and n not in labels and valid(n[:-1], labels=labels):
+        if n != std_nterm and n not in resolve_labels and valid(n[:-1], labels=resolve_labels):
             # n is the body then
             c = '-' + body
             body = n[:-1]
