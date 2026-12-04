@@ -113,6 +113,18 @@ class MGFTest(unittest.TestCase):
                     else:
                         self.assertEqual(spec_data[key], spec_read[key])
 
+    def test_write_selects_fragment_annotation(self):
+        spectrum = {'params': {'title': 'sample', 'pepmass': 500},
+                    'm/z array': [100., 200.], 'intensity array': [10., 20.],
+                    'charge array': np.array([1, 2]), 'ion array': np.array(['b2+1', 'y3+2'])}
+        for write_ions, expected in [(True, ['b2+1', 'y3+2']), (False, ['1', '2'])]:
+            for use_numpy in (None, True, False):
+                with self.subTest(write_ions=write_ions, use_numpy=use_numpy):
+                    output = StringIO()
+                    mgf.write([spectrum], output, write_ions=write_ions, use_numpy=use_numpy)
+                    peaks = [line.split() for line in output.getvalue().splitlines() if line[:1].isdigit()]
+                    self.assertEqual([peak[2] for peak in peaks], expected)
+
     def test_read_array_conversion(self):
         with mgf.read(self.path, convert_arrays=0) as reader:
             self.assertEqual(data.mgf_spectra_lists, list(reader))
