@@ -881,6 +881,10 @@ def isotopologues(*args, **kwargs):
     for element in composition:
         if elements_with_isotopes is None or element in elements_with_isotopes:
             element_name, isotope_num = _parse_isotope_string(element)
+            if isotope_num:
+                # atoms labelled with an isotope keep it
+                dict_elem_isotopes[element] = [element]
+                continue
             isotopes = {k: v for k, v in mass_data[element_name].items() if k != 0 and v[1] >= iso_threshold}
             list_isotopes = [_make_isotope_string(element_name, k) for k in isotopes]
             dict_elem_isotopes[element] = list_isotopes
