@@ -137,11 +137,13 @@ def _qvalues_df(psms, keyf, isdecoy, _return_order=False, **kwargs):
         else:
             return np.array([], dtype=dtype)
 
-    q = _calculate_qvalues(psms[keyf].values, psms[
-                           isdecoy].values, peps is not None, **kwargs)
+    # decoy flags may be any truthy values, such as 0 and 1; PEPs are used as they are
+    dvals = psms[isdecoy].values if peps is not None else psms[isdecoy].values.astype(bool)
+    q = _calculate_qvalues(psms[keyf].values, dvals, peps is not None, **kwargs)
     if remove_decoy:
-        q = q[~psms[isdecoy].values]
-        psms = psms[~psms[isdecoy]].copy()
+        keep = ~dvals.astype(bool)
+        q = q[keep]
+        psms = psms[keep].copy()
     if _return_order:
         return q, psms.index.to_numpy()
     if not full:
@@ -812,7 +814,7 @@ def _count_psms(psms, is_decoy, pep, decoy_prefix, decoy_suffix, is_decoy_prefix
         else:
             is_decoy = lambda x: is_decoy_prefix(x, decoy_prefix)
     if isinstance(is_decoy, (str, bytes)):
-        decoy = psms[is_decoy].sum()
+        decoy = psms[is_decoy].sum() if pep is not None else np.asarray(psms[is_decoy]).astype(bool).sum()
         total = psms.shape[0]
     elif callable(is_decoy):
         for psm in psms:

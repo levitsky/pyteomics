@@ -103,6 +103,16 @@ class QvalueTest(unittest.TestCase):
         q = aux.qvalues(psms, key=self.key_df, is_decoy=self.is_decoy_df, remove_decoy=False, formula=1, full_output=True)
         self._run_check(q, 1)
 
+    def test_qvalues_from_dataframe_with_integer_decoy_column(self):
+        df = pd.DataFrame({'s': [1., 2., 3., 4.], 'd': [0, 1, 0, 0]})
+        boolean = df.assign(d=df['d'].astype(bool))
+        q = aux.qvalues(df, key='s', is_decoy='d', remove_decoy=True, full_output=True)
+        self.assertEqual(list(q['s']), [1., 3., 4.])
+        np.testing.assert_allclose(aux.qvalues(df, key='s', is_decoy='d')['q'],
+                                   aux.qvalues(boolean, key='s', is_decoy='d')['q'])
+        self.assertEqual(len(aux.filter(df, key='s', is_decoy='d', fdr=0.5)), 3)
+        self.assertEqual(aux.fdr(df.assign(d=[0, 2, 0, 0]), is_decoy='d'), aux.fdr(boolean, is_decoy='d'))
+
     def test_qvalues_empty_dataframe(self):
         dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
         psms = pd.DataFrame(np.array([], dtype=dtype))
