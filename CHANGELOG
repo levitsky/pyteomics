@@ -1,4 +1,4 @@
-5.1a5
+5.1a6
 -----
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -32,6 +32,8 @@
    (`#248 <https://github.com/levitsky/pyteomics/pull/248>`_ by Bharat Kaurav).
  - Read cvParams with terms missing from the loaded controlled vocabulary
    (`#292 <https://github.com/levitsky/pyteomics/pull/292>`_ by Jeroen Van Goey).
+ - Fix indexed text parser behavior for single-record files
+   (`#274 <https://github.com/levitsky/pyteomics/pull/274>`_ by Jeroen Van Goey).
 
 
 5.0.2

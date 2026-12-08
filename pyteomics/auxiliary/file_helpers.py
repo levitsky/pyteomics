@@ -429,39 +429,29 @@ class IndexedTextReader(IndexedReaderMixin, FileReader):
                 setattr(self, key, state[key])
 
     def _chunk_iterator(self):
+        """Split the file into chunks at :attr:`delimiter`, which starts each chunk after the first.
+
+        The chunks concatenate back to the file exactly, so their lengths give byte offsets.
+        Text before the first delimiter, such as a file header, is yielded without one.
+        """
         fh = self._source.file
         delim = remove_bom(self.delimiter.encode(self.encoding))
-        buff = fh.read(self.block_size)
-        parts = buff.split(delim)
-        started_with_delim = buff.startswith(delim)
-        tail = parts[-1]
-        front = parts[:-1]
-        i = 0
-        for part in front:
-            i += 1
-            if part == b"":
-                continue
-            if i == 1:
-                if started_with_delim:
-                    yield delim + part
-                else:
-                    yield part
-            else:
-                yield delim + part
-        running = True
-        while running:
+        tail = b''
+        prefix = b''
+        while True:
             buff = fh.read(self.block_size)
-            if len(buff) == 0:
-                running = False
-                buff = tail
-            else:
-                buff = tail + buff
-            parts = buff.split(delim)
-            tail = parts[-1]
-            front = parts[:-1]
-            for part in front:
-                yield delim + part
-        yield delim + tail
+            if not buff:
+                break
+            parts = (tail + buff).split(delim)
+            tail = parts.pop()
+            for part in parts:
+                chunk = prefix + part
+                if chunk:
+                    yield chunk
+                prefix = delim
+        chunk = prefix + tail
+        if chunk:
+            yield chunk
 
     def _generate_offsets(self):
         i = 0
