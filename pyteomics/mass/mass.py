@@ -878,7 +878,8 @@ def isotopologues(*args, **kwargs):
     report_abundance = kwargs.get('report_abundance', False)
     composition = Composition(kwargs['composition']) if 'composition' in kwargs else Composition(*args, **kwargs)
     other_kw = kwargs.copy()
-    for k in Composition._kw_sources:
+    # the composition above already has the ion type and charge applied
+    for k in Composition._kw_sources | {'ion_type', 'charge'}:
         other_kw.pop(k, None)
 
     dict_elem_isotopes = {}

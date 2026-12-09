@@ -332,6 +332,12 @@ class MassTest(unittest.TestCase):
                 mass.isotopic_composition_abundance(formula='A[1]F[6]' * peplen, mass_data=self.mass_data),
                 (self.mass_data['A'][1][1] * self.mass_data['F'][6][1]) ** peplen)
 
+    def test_isotopologues_apply_ion_type_once(self):
+        compositions = list(mass.isotopologues(sequence='G', ion_type='b', elements_with_isotopes={'S'}))
+        self.assertEqual(compositions, [mass.Composition(sequence='G', ion_type='b')])
+        compositions = list(mass.isotopologues(sequence='G', charge=1, elements_with_isotopes={'S'}))
+        self.assertEqual(compositions, [mass.Composition(sequence='G', charge=1)])
+
     def test_ion_complementarity(self):
         for pair in [('a+1', 'x+1'), ('b', 'y'), ('c', 'z')]:
             with self.subTest(pair=pair):
