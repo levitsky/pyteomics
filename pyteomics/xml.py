@@ -553,9 +553,7 @@ class XML(FileReader):
         id_key : str, optional
             The name of the XML attribute to use for lookup.
         recover : bool, optional
-            Do not raise on the content after the element. Use this when parsing starts
-            at the offset of the element, where the next element looks like extra content
-            at the end of the document. lxml >= 6.2 drops the pending events on that error.
+            Do not raise on the content after the element, for parsing from its offset.
 
         Returns
         -------
