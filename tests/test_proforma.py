@@ -154,6 +154,17 @@ class ProFormaTest(unittest.TestCase):
         self.assertEqual(str(sub), "EVT[#g1]S[#g1]ES[#g1]P")
         self.assertEqual(sub.group_ids, ["#g1"])
 
+    def test_slice_with_intervals(self):
+        parsed = ProForma.parse("PE(PT)[+1]IDE")
+        self.assertEqual(parsed[:], parsed)
+        self.assertEqual(str(parsed[-5:]), "(PT)[+1]IDE")
+        self.assertEqual(str(parsed[:-1]), "PE(PT)[+1]ID")
+        self.assertAlmostEqual(parsed[:-1].mass, parsed[:6].mass)
+        self.assertEqual(str(ProForma.parse("PE(PTID)[+1]E")[3:5]), "(TI)[+1]")
+        self.assertEqual(ProForma.parse("(iW)[+1]KLX")[0:0].intervals, [])
+        with self.assertRaises(ValueError):
+            parsed[::2]
+
     def test_fragments(self):
         i = ProForma.parse("PEPTIDE")
         masses = i.fragments('b', 1)
