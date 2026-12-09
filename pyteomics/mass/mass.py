@@ -761,7 +761,7 @@ def most_probable_isotopic_composition(*args, **kwargs):
             # The number of the second isotopes is the mode of the binomial
             # distribution over the two isotopes.
             n = composition[element_name]
-            n_second = int(math.floor((n + 1) * second_iso[1] / (first_iso[1] + second_iso[1])))
+            n_second = math.floor((n + 1) * second_iso[1] / (first_iso[1] + second_iso[1]))
 
             # Write the number of isotopes of the most abundant type.
             first_iso_str = _make_isotope_string(element_name, first_iso[0])
