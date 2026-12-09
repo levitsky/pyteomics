@@ -130,6 +130,12 @@ class ProFormaTest(unittest.TestCase):
         assert mod.composition == Composition(
             {'H': 6, 'C[13]': 2, 'C': 1, 'N': 1})
 
+    def test_formula_with_isotopes_in_second_tag(self):
+        for text in ("[Acetyl][Formula:[13C2]H2]-PEP", "(PE)[+1][Formula:[13C2]H2]P"):
+            parsed = ProForma.parse(text)
+            self.assertEqual(str(parsed), text)
+            self.assertEqual(ProForma.parse(str(parsed)), parsed)
+
     def test_gnome(self):
         gp = ProForma.parse("NEEYN[GNO:G59626AS]K")
         self.assertAlmostEqual(gp.mass, 2709.016, 3)
