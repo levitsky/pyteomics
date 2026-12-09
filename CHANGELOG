@@ -1,4 +1,4 @@
-5.1a6
+5.1a7
 -----
 
  - Preserve equals signs in MGF header values during reading and writing
