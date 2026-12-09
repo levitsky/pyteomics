@@ -2218,10 +2218,9 @@ class ChargeState:
 
     def __init__(self, charge: int, adducts=None):
         if adducts is None:
-            if charge > 0:
+            if charge:
+                # protons gained or, for a negative charge, lost, as in mass.calculate_mass
                 adducts = [Adduct("H", 1, charge)]
-            elif charge < 0:
-                adducts = [Adduct("e-", -1, charge)]
             else:
                 adducts = []
         self.charge = int(charge)
