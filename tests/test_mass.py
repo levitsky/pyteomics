@@ -366,6 +366,11 @@ class MassTest(unittest.TestCase):
                 elif '-NH3' in ion_type:
                     self.assertEqual(comp + {'N': 1, 'H': 3}, mass.std_ion_comp[ion_type[:-4]])
 
+    def test_isotopologues_keep_labelled_atoms(self):
+        compositions = [dict(c) for c in mass.isotopologues(formula='CC[13]')]
+        self.assertEqual(sorted(compositions, key=sorted), sorted(
+            [{'C[12]': 1, 'C[13]': 1}, {'C[13]': 2}], key=sorted))
+
     def test_nist_mass(self):
         self.assertTrue(all(abs(g[0][1] - 1) < 1e-6 for g in mass.nist_mass.values()))
         for g in mass.nist_mass.values():
