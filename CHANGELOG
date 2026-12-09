@@ -1,4 +1,4 @@
-5.1a6
+5.1a7
 -----
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -34,6 +34,8 @@
    (`#292 <https://github.com/levitsky/pyteomics/pull/292>`_ by Jeroen Van Goey).
  - Fix indexed text parser behavior for single-record files
    (`#274 <https://github.com/levitsky/pyteomics/pull/274>`_ by Jeroen Van Goey).
+ - Fix :py:func:`most_probable_isotopic_composition` to return more correct counts and work with existing isotopes in input
+   (`#249 <https://github.com/levitsky/pyteomics/pull/249>`_ by Chen-Yang Su and Lev Levitsky).
 
 
 5.0.2
