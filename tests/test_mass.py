@@ -235,7 +235,8 @@ class MassTest(unittest.TestCase):
             sum(self.mass_data[atom][isotope][0] * self.mass_data[atom][isotope][1]
                 for atom in 'ABCDE'for isotope in self.mass_data[atom] if isotope != 0))
 
-        # Calculate m/z of an ion.
+        # Calculate m/z of an ion. A carrier given as a formula has lost an electron per charge.
+        electron = mass.nist_mass['e-'][0][0]
         for charge in [1, 2, 3]:
             self.assertEqual(
                 mass.calculate_mass(formula='ABCDE', ion_type='M', charge=charge, mass_data=self.mass_data),
@@ -244,13 +245,13 @@ class MassTest(unittest.TestCase):
             self.assertEqual(
                 mass.calculate_mass(formula='ABCDE', ion_type='M', charge=charge * 2, charge_carrier='AB+2', mass_data=self.mass_data),
                 (mass.calculate_mass(formula='ABCDE', mass_data=self.mass_data) + charge * (
-                    self.mass_data['A'][0][0] + self.mass_data['B'][0][0])) / charge / 2)
+                    self.mass_data['A'][0][0] + self.mass_data['B'][0][0] - 2 * electron)) / charge / 2)
 
             self.assertEqual(
                 mass.calculate_mass(formula='ABCDE', ion_type='M', charge=charge * 2, charge_carrier={'A': 1, 'B': 1},
                     carrier_charge=2, mass_data=self.mass_data),
                 (mass.calculate_mass(formula='ABCDE', mass_data=self.mass_data) + charge * (
-                    self.mass_data['A'][0][0] + self.mass_data['B'][0][0])) / charge / 2)
+                    self.mass_data['A'][0][0] + self.mass_data['B'][0][0] - 2 * electron)) / charge / 2)
 
             self.assertEqual(
                 mass.calculate_mass(formula='ABCDE', ion_type='M', charge=charge, mass_data=self.mass_data),
@@ -258,7 +259,8 @@ class MassTest(unittest.TestCase):
 
             self.assertAlmostEqual(
                 mass.calculate_mass(composition={'A': 1, 'B': 1, 'C': 1, 'D': 1, 'E': 1}, charge=charge, charge_carrier='BC+', mass_data=self.mass_data),
-                mass.calculate_mass(composition={'A': 1, 'B': 1 + charge, 'C': 1 + charge, 'D': 1, 'E': 1}, mass_data=self.mass_data) / charge)
+                (mass.calculate_mass(composition={'A': 1, 'B': 1 + charge, 'C': 1 + charge, 'D': 1, 'E': 1},
+                                     mass_data=self.mass_data) - charge * electron) / charge)
 
             self.assertRaises(auxiliary.PyteomicsError, mass.calculate_mass, **{'formula': 'ABCDEH+%d' % charge,
                    'ion_type': 'M', 'charge': charge, 'mass_data': self.mass_data})
@@ -272,6 +274,15 @@ class MassTest(unittest.TestCase):
                 mass.calculate_mass(sequence=pep, aa_comp=self.aa_comp, mass_data=self.mass_data, ion_comp=self.ion_comp),
                 mass.calculate_mass(parsed_sequence=parser.parse(pep, labels=['X', 'Y', 'Z'], show_unmodified_termini=True),
                     aa_comp=self.aa_comp, mass_data=self.mass_data, ion_comp=self.ion_comp))
+
+    def test_charge_carrier_given_as_formula_is_an_ion(self):
+        default = mass.calculate_mass(sequence='PEPTIDE', charge=2)
+        self.assertAlmostEqual(mass.calculate_mass(sequence='PEPTIDE', charge=2, charge_carrier='H+'), default, 6)
+        self.assertAlmostEqual(mass.calculate_mass(sequence='PEPTIDE', charge=2, charge_carrier={'H': 1},
+                                                   carrier_charge=1), default, 6)
+        self.assertAlmostEqual(mass.calculate_mass(sequence='PEPTIDE', charge=2, charge_carrier={'H+': 1}), default, 6)
+        self.assertAlmostEqual(mass.calculate_mass(sequence='PEPTIDE', charge=-2, charge_carrier='H-1-'),
+                               mass.calculate_mass(sequence='PEPTIDE', charge=-2), 6)
 
     def test_calculate_proforma_mass(self):
         seq_modX = 'PEPTIcamCIDE'
