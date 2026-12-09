@@ -11,6 +11,7 @@ from lxml import etree
 pyteomics.__path__ = [os.path.abspath(os.path.join(os.path.dirname(__file__), os.path.pardir, 'pyteomics'))]
 from itertools import product
 import unittest
+from unittest.mock import patch
 from pyteomics.mzml import MzML, PreIndexedMzML, read, chain
 from pyteomics import auxiliary as aux, xml
 from data import mzml_spectra
@@ -229,6 +230,20 @@ class MzmlTest(unittest.TestCase):
                 ['controllerType=0 controllerNumber=1 scan=1', 'controllerType=0 controllerNumber=1 scan=2']])
             self.assertEqual(mzml_spectra, reader[
                 'controllerType=0 controllerNumber=1 scan=2':'controllerType=0 controllerNumber=1 scan=1'])
+
+    def test_indexed_reads_do_not_fall_back_to_file_start(self):
+        for padding in (0, 100000):
+            data = (b'<mzML version="1.1.0"><run><spectrumList count="2">'
+                    b'<spectrum id="first" index="0"/>' + b' ' * padding +
+                    b'<spectrum id="last" index="1"/></spectrumList></run></mzML>')
+            with self.subTest(padding=padding), MzML(BytesIO(data), use_index=True) as reader:
+                with patch.object(reader, '_find_by_id_reset',
+                                  side_effect=AssertionError('Indexed read fell back to the file start')):
+                    for index, name in enumerate(('first', 'last')):
+                        with self.subTest(id=name):
+                            spectrum = reader.get_by_id(name)
+                            self.assertEqual(spectrum['id'], name)
+                            self.assertEqual(spectrum['index'], index)
 
     def test_time_locator(self):
         with MzML(self.path) as reader:
