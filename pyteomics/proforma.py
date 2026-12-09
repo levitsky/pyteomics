@@ -4577,6 +4577,7 @@ class ProForma(object):
             aa_comp = std_aa_comp
         try:
             for i, (aa, tags) in enumerate(self.sequence):
+                aa = aa.upper()  # as in `mass`, since the parser accepts lowercase residues
                 if aa != 'X':
                     comp += aa_comp[aa]
                 for tag in tags or []:
