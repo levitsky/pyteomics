@@ -1,4 +1,4 @@
-5.1a7
+5.1a8
 -----
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -36,6 +36,8 @@
    (`#274 <https://github.com/levitsky/pyteomics/pull/274>`_ by Jeroen Van Goey).
  - Fix :py:func:`most_probable_isotopic_composition` to return more correct counts and work with existing isotopes in input
    (`#249 <https://github.com/levitsky/pyteomics/pull/249>`_ by Chen-Yang Su and Lev Levitsky).
+ - Speed up item lookup in XML files by using `lxml` recovery mode
+   (`#311 <https://github.com/levitsky/pyteomics/pull/311>`_ by Jonas Scheid).
 
 
 5.0.2
