@@ -26,6 +26,7 @@
    applying the corresponding transformations before the regression and plotting
    with the given axis scaling.
  - Fix :py:class:`MzMLb` membership tests (`#240 <https://github.com/levitsky/pyteomics/pull/240>`_ by Ricardo Pinho).
+ - Apply fragment ion compositions in :py:meth:`Composition.mass` and :py:func:`mass.calculate_mass` for composition inputs.
  - Use the supplied charge state in :py:meth:`ProForma.composition` (`#241 <https://github.com/levitsky/pyteomics/pull/241>`_ by Ricardo Pinho).
  - Apply ProForma fixed terminal modifications only at the specified terminus (`#239 <https://github.com/levitsky/pyteomics/pull/239>`_ by Ricardo Pinho).
  - Respect fixed intercept `b` in :py:func:`auxiliary.linear_regression` when `a` is not given

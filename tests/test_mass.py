@@ -206,6 +206,26 @@ class MassTest(unittest.TestCase):
         self.assertEqual(mass.Composition('aXbYZ', aa_comp=ac), {'A': 2, 'B': 2, 'C': 1, 'D': 1, 'E': 1})
         self.assertEqual(mass.Composition('AB2C3', mass_data=self.mass_data), {'A': 1, 'B': 2, 'C': 3})
 
+    def test_fragment_mass_from_composition(self):
+        # Neutral diglycine. A b ion loses H2O, a y ion retains it.
+        counts = {'C': 4, 'H': 8, 'N': 2, 'O': 3}
+        composition = mass.Composition(counts)
+        neutral = sum(count * mass.nist_mass[atom][0][0] for atom, count in counts.items())
+        water = 2 * self.mass_H + self.mass_O
+        proton = mass.nist_mass['H+'][0][0]
+        for options, loss in [({}, 0), ({'ion_type': 'b'}, water),
+                              ({'ion_type': 'y'}, 0),
+                              ({'ion_type': 'custom', 'ion_comp': {'custom': {'O': -1}}}, self.mass_O)]:
+            for charge in (1, 2):
+                expected = (neutral - loss + charge * proton) / charge
+                with self.subTest(options=options, charge=charge, source='formula'):
+                    self.assertAlmostEqual(mass.calculate_mass(formula='C4H8N2O3', charge=charge, **options), expected)
+                with self.subTest(options=options, charge=charge, source='composition'):
+                    self.assertAlmostEqual(mass.calculate_mass(composition=composition, charge=charge, **options), expected)
+                with self.subTest(options=options, charge=charge, source='method'):
+                    self.assertAlmostEqual(composition.mass(charge=charge, **options), expected)
+        self.assertEqual(dict(composition), counts)
+
     def test_calculate_mass(self):
         # Calculate mass by a formula.
         self.assertEqual(

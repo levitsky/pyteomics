@@ -501,12 +501,17 @@ class Composition(BasicComposition):
         """
         mass_data = kwargs.get('mass_data', nist_mass)
 
+        composition = self
+        if 'ion_type' in kwargs:
+            composition = Composition(self, ion_type=kwargs['ion_type'],
+                                      ion_comp=kwargs.get('ion_comp', std_ion_comp))
+
         # Calculate mass
         mass = 0.0
         average = kwargs.get('average', False)
 
         try:
-            for isotope_string, amount in self.items():
+            for isotope_string, amount in composition.items():
                 element_name, isotope_num = _parse_isotope_string(isotope_string)
                 # Calculate average mass if required and the isotope number is
                 # not specified.
@@ -519,7 +524,7 @@ class Composition(BasicComposition):
         except KeyError as e:
             raise PyteomicsError('No mass information for element: {}'.format(e.args[0]))
 
-        return self._mass_to_mz(mass, self, **kwargs)
+        return self._mass_to_mz(mass, composition, **kwargs)
 
 
 std_aa_comp.update({
@@ -688,11 +693,11 @@ def calculate_mass(*args, **kwargs):
     for k in ['charge', 'charge_carrier', 'carrier_charge', 'absolute']:
         if k in kwargs:
             mass_kw[k] = kwargs.pop(k)
-    # Make a copy of `composition` keyword argument.
     if 'composition' in kwargs:
-        composition = Composition(kwargs.pop('composition'))
-    else:
-        composition = Composition(*args, **kwargs)
+        args = (kwargs.pop('composition'),)
+    composition = Composition(*args, **kwargs)
+    # The constructor has already applied the ion type to this composition.
+    kwargs.pop('ion_type', None)
     kwargs.update(mass_kw)
     return composition.mass(**kwargs)
 
