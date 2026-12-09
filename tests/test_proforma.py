@@ -138,6 +138,10 @@ class ProFormaTest(unittest.TestCase):
         gp = ProForma.parse("NEEYN[Glycan:Hex5HexNAc4NeuAc1]K")
         self.assertAlmostEqual(gp.mass, 2709.016, 3)
 
+    def test_order_of_unlocalized_and_labile_modifications(self):
+        for text in ["[+1][+2]?PEP", "[Phospho][Oxidation]?PEPM", "{+1}{+2}PEP", "{Glycan:Hex}{Glycan:HexNAc}PEP"]:
+            self.assertEqual(str(ProForma.parse(text)), text)
+
     def test_c_terminal_modification(self):
         i = ProForma.parse(
             "[iTRAQ4plex]-EM[U:Oxidation]EVNES[Phospho]PEK[iTRAQ4plex]-[Methyl]")
