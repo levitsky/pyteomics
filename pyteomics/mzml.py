@@ -508,7 +508,10 @@ class PreIndexedMzML(MzML):
         index = index_map._inner_type()
         self._source.seek(offset)
         try:
-            for event, elem in etree.iterparse(self._source, events=('start', 'end'), remove_comments=True):
+            # Recover mode does not raise on the elements after the indexList tag, which lxml >= 6.2 would
+            # report as extra content at the end of the document and drop the last offsets with.
+            for event, elem in etree.iterparse(self._source, events=('start', 'end'), remove_comments=True,
+                                               recover=True):
                 if event == 'start':
                     if elem.tag == 'index':
                         index = index_map._inner_type()

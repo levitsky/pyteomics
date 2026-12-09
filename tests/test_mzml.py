@@ -11,6 +11,7 @@ from lxml import etree
 pyteomics.__path__ = [os.path.abspath(os.path.join(os.path.dirname(__file__), os.path.pardir, 'pyteomics'))]
 from itertools import product
 import unittest
+from unittest import mock
 from pyteomics.mzml import MzML, PreIndexedMzML, read, chain
 from pyteomics import auxiliary as aux, xml
 from data import mzml_spectra
@@ -229,6 +230,30 @@ class MzmlTest(unittest.TestCase):
                 ['controllerType=0 controllerNumber=1 scan=1', 'controllerType=0 controllerNumber=1 scan=2']])
             self.assertEqual(mzml_spectra, reader[
                 'controllerType=0 controllerNumber=1 scan=2':'controllerType=0 controllerNumber=1 scan=1'])
+
+    def test_get_by_id_seeks_offset(self):
+        with MzML(self.path) as reader, mock.patch.object(
+                reader, '_find_by_id_reset', side_effect=AssertionError('parsed from the start of the file')):
+            self.assertEqual(mzml_spectra, [reader.get_by_id(spectrum['id']) for spectrum in mzml_spectra])
+
+    def test_embedded_index_is_complete(self):
+        # The index embedded in test.mzML is outdated, so write a copy with a correct one
+        with MzML(self.path) as reader:
+            index = {name: dict(offsets) for name, offsets in reader.index.items()}
+        with open(self.path, 'rb') as fh:
+            head = fh.read().split(b'<indexList')[0]
+        entries = ''.join('<index name="{}">{}</index>'.format(name, ''.join(
+            '<offset idRef="{}">{}</offset>'.format(key, offset) for key, offset in offsets.items()))
+            for name, offsets in index.items())
+        tail = '<indexList count="{}">{}</indexList>\n<indexListOffset>{}</indexListOffset>\n</indexedmzML>\n'.format(
+            len(index), entries, len(head))
+        test_dir = tempfile.mkdtemp()
+        work_path = os.path.join(test_dir, self.path)
+        with open(work_path, 'wb') as fh:
+            fh.write(head + tail.encode())
+        with PreIndexedMzML(work_path) as reader:
+            self.assertEqual(index, {name: dict(offsets) for name, offsets in reader._find_index_list().items()})
+        shutil.rmtree(test_dir, True)
 
     def test_time_locator(self):
         with MzML(self.path) as reader:
