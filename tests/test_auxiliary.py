@@ -185,6 +185,48 @@ class QvalueTest(unittest.TestCase):
             q1 = aux.qvalues(psms, key=op.itemgetter('expect'), is_decoy=tandem.is_decoy)
         self.assertTrue(np.allclose(q0['q'], q1['q']))
 
+    def test_qvalues_do_not_mutate_input_list(self):
+        for kwargs in [dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=True),
+                       dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1),
+                       dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1,
+                            full_output=True),
+                       dict(pep=self.pep),
+                       dict(pep=self.pep, full_output=True)]:
+            np.random.shuffle(psms)
+            before = psms[:]
+            aux.qvalues(psms, **kwargs)
+            self.assertEqual(psms, before)
+
+    def test_qvalues_do_not_mutate_input_array(self):
+        dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
+        psm_array = np.array(psms, dtype=dtype)
+        for kwargs in [dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=True),
+                       dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1),
+                       dict(key=self.key, is_decoy=self.is_decoy, remove_decoy=False, formula=1,
+                            full_output=True),
+                       dict(pep=self.pep),
+                       dict(pep=self.pep, full_output=True)]:
+            before = psm_array.copy()
+            aux.qvalues(psm_array, **kwargs)
+            self.assertTrue(np.array_equal(psm_array, before))
+
+    def test_qvalues_do_not_mutate_input_dataframe(self):
+        dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
+        for kwargs in [dict(key=self.key_df, is_decoy=self.is_decoy_df, remove_decoy=True),
+                       dict(key=self.key_df, is_decoy=self.is_decoy_df, remove_decoy=False,
+                            formula=1),
+                       dict(key=self.key_df, is_decoy=self.is_decoy_df, remove_decoy=False,
+                            formula=1, full_output=True),
+                       dict(pep=self.pep_df),
+                       dict(pep=self.pep_df, full_output=True)]:
+            np.random.shuffle(psms)
+            arr = np.array(psms, dtype=dtype)
+            for index in [pd.RangeIndex(52), ['x', 'y'] * 26]:  # unique and duplicate labels
+                frame = pd.DataFrame(arr, index=index)
+                before = frame.copy(deep=True)
+                aux.qvalues(frame, **kwargs)
+                pd.testing.assert_frame_equal(frame, before)
+
 
 class FilterTest(unittest.TestCase):
     key = staticmethod(op.itemgetter(0))
@@ -198,6 +240,59 @@ class FilterTest(unittest.TestCase):
         self.psms = psms
         np.random.shuffle(self.psms)
 
+    # Expected PSM identities for each filter configuration, derived from the
+    # synthetic data: score equals the original input index, labels 'A'-'Z' are
+    # targets and 'a'-'z' are decoys, so score order differs from input order.
+    _target_labels = set(string.ascii_uppercase)
+    _f11_expected = _target_labels  # remove_decoy=True (any formula)
+    _f21_expected = _target_labels | set(string.ascii_lowercase[:13])  # formula=1
+    _f22_expected = _target_labels | set(string.ascii_lowercase[:8])  # formula=2
+    _pep_expected = set(string.ascii_uppercase[:21])  # pep <= 0.03
+
+    @staticmethod
+    def _psm_label(psm, is_df):
+        return psm['label'] if is_df else psm[1]
+
+    @staticmethod
+    def _psm_pep(psm, is_df):
+        return psm['pep'] if is_df else psm[2]
+
+    @classmethod
+    def _result_labels(cls, res, is_df):
+        """Extract PSM labels from a full_output=True filter result."""
+        if isinstance(res, pd.DataFrame):
+            return set(res['label'])
+        if res.dtype == object:  # array of PSM objects
+            return {cls._psm_label(p, is_df) for p in res}
+        if 'label' in (res.dtype.names or ()):
+            return set(res['label'])
+        return {cls._psm_label(p, is_df) for p in res['psm']}
+
+    def _psms_by_label(self, args, expected, is_df, pep_mode=False):
+        """Input PSMs selected by identity, preserving input order."""
+        out = []
+        for arg in args:
+            for psm in (arg.itertuples() if is_df else arg):
+                psm = psm._asdict() if is_df else psm
+                if (self._psm_pep(psm, is_df) <= 0.03 + 1e-12 if pep_mode
+                        else self._psm_label(psm, is_df) in expected):
+                    out.append(psm)
+        return out
+
+    def _check_stream_matches_full(self, *args, **kwargs):
+        """The streaming result must yield exactly the PSMs reported by
+        full_output=True: same set, in input order."""
+        is_df = isinstance(args[0], pd.DataFrame)
+        kwargs.pop('full_output', None)
+        full = aux.filter(*args, full_output=True, **kwargs)
+        full_set = self._result_labels(full, is_df)
+        with aux.filter(*args, full_output=False, **kwargs) as f:
+            stream = list(f)
+        stream_labels = [self._psm_label(p, is_df) for p in stream]
+        self.assertCountEqual(stream_labels, full_set,
+                              'streaming mode returned wrong PSMs: ' +
+                              ''.join(sorted(stream_labels)))
+
     def _run_check(self, *args, **kwargs):
         key = kwargs.get('key')
         if key is None:
@@ -205,6 +300,7 @@ class FilterTest(unittest.TestCase):
         is_decoy = kwargs.get('is_decoy')
         if is_decoy is None:
             is_decoy = self.is_decoy_df if isinstance(args[0], pd.DataFrame) else self.is_decoy
+        is_df = isinstance(args[0], pd.DataFrame)
         f11 = aux.filter(*args, key=key, is_decoy=is_decoy, fdr=0.5)
         f12 = aux.filter(*args, key=key, is_decoy=is_decoy, fdr=0.5, formula=2)
         f21 = aux.filter(*args, key=key, is_decoy=is_decoy, fdr=0.5, remove_decoy=False, formula=1)
@@ -215,43 +311,114 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(f21.shape[0], 39)
         self.assertEqual(f22.shape[0], 34)
 
-        with aux.filter(*args, key=key, is_decoy=is_decoy, fdr=0.5, full_output=False) as f:
-            f11 = list(f)
-        with aux.filter(*args, key=key, is_decoy=is_decoy, fdr=0.5, formula=2, full_output=False) as f:
-            f12 = list(f)
-        with aux.filter(*args, key=key, is_decoy=is_decoy, fdr=0.5, remove_decoy=False, formula=1, full_output=False) as f:
-            f21 = list(f)
-        with aux.filter(*args, key=key, is_decoy=is_decoy, fdr=0.5, remove_decoy=False, full_output=False) as f:
-            f22 = list(f)
+        # full_output=True must return exactly the expected PSM identities
+        for res, expected in [(f11, self._f11_expected), (f12, self._f11_expected),
+                              (f21, self._f21_expected), (f22, self._f22_expected)]:
+            labels = self._result_labels(res, is_df)
+            self.assertEqual(labels, expected,
+                             'wrong PSMs returned: ' + ''.join(sorted(labels)))
 
-        self.assertEqual(len(f11), 26)
-        self.assertEqual(len(f12), 26)
-        self.assertEqual(len(f21), 39)
-        self.assertEqual(len(f22), 34)
+        configs = [
+            dict(key=key, is_decoy=is_decoy, fdr=0.5),
+            dict(key=key, is_decoy=is_decoy, fdr=0.5, formula=2),
+            dict(key=key, is_decoy=is_decoy, fdr=0.5, remove_decoy=False, formula=1),
+            dict(key=key, is_decoy=is_decoy, fdr=0.5, remove_decoy=False),
+        ]
+        expected = [self._f11_expected, self._f11_expected,
+                    self._f21_expected, self._f22_expected]
+        for kw, exp in zip(configs, expected):
+            # streaming must yield exactly the expected PSMs, in input order
+            with aux.filter(*args, full_output=False, **kw) as f:
+                stream = list(f)
+            self.assertEqual([self._psm_label(p, is_df) for p in stream],
+                             [self._psm_label(p, is_df)
+                              for p in self._psms_by_label(args, exp, is_df)])
+            # streaming and full_output=True must agree on PSM identities
+            self._check_stream_matches_full(*args, **dict(kw))
 
     def _run_check_pep(self, *args, **kwargs):
         key = kwargs.pop('key', None)
         if key is None:
             key = self.key_df if isinstance(args[0], pd.DataFrame) else self.key
+        is_df = isinstance(args[0], pd.DataFrame)
         f11 = aux.filter(*args, key=key, fdr=0.02, **kwargs)
         f12 = aux.filter(*args, fdr=0.02, **kwargs)
 
         self.assertEqual(f11.shape[0], 21)
         self.assertEqual(f12.shape[0], 21)
 
-        with aux.filter(*args, key=key, fdr=0.02, full_output=False, **kwargs) as f:
-            f11 = list(f)
-        with aux.filter(*args, fdr=0.02, full_output=False, **kwargs) as f:
-            f12 = list(f)
+        for res in (f11, f12):
+            labels = self._result_labels(res, is_df)
+            self.assertEqual(labels, self._pep_expected,
+                             'wrong PSMs returned: ' + ''.join(sorted(labels)))
 
-        self.assertEqual(len(f11), 21)
-        self.assertEqual(len(f12), 21)
+        for kw in [dict(key=key, fdr=0.02, **kwargs), dict(fdr=0.02, **kwargs)]:
+            with aux.filter(*args, full_output=False, **kw) as f:
+                stream = list(f)
+            self.assertEqual([self._psm_label(p, is_df) for p in stream],
+                             [self._psm_label(p, is_df)
+                              for p in self._psms_by_label(args, None, is_df, pep_mode=True)])
+            self._check_stream_matches_full(*args, **dict(kw))
 
     def test_filter(self):
         self._run_check(self.psms)
 
     def test_filter_pep(self):
         self._run_check_pep(self.psms, pep=self.pep)
+
+    def test_filter_does_not_mutate_input_list(self):
+        for kwargs in [dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, formula=2),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5,
+                            remove_decoy=False, formula=1),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, remove_decoy=False),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, full_output=True),
+                       dict(pep=self.pep, fdr=0.02),
+                       dict(pep=self.pep, fdr=0.02, full_output=True)]:
+            np.random.shuffle(psms)
+            before = psms[:]
+            if kwargs.get('full_output', False):
+                aux.filter(psms, **kwargs)
+            else:
+                with aux.filter(psms, full_output=False, **kwargs) as f:
+                    list(f)
+            self.assertEqual(psms, before)
+
+    def test_filter_does_not_mutate_input_array(self):
+        dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64)]
+        psms = np.array(list(self.psms), dtype=dtype)
+        for kwargs in [dict(key='score', is_decoy=self.is_decoy, fdr=0.5),
+                       dict(key=self.key, is_decoy=self.is_decoy, fdr=0.5, full_output=True),
+                       dict(key='score', pep=self.pep, fdr=0.02),
+                       dict(key='score', pep='pep', fdr=0.02, full_output=True)]:
+
+            before = psms.copy()
+            if kwargs.pop('full_output', False):
+                aux.filter(psms, **kwargs)
+            else:
+                with aux.filter(psms, full_output=False, **kwargs) as f:
+                    list(f)
+            self.assertTrue(np.array_equal(psms, before))
+
+    def test_filter_does_not_mutate_input_dataframe(self):
+        dtype = [('score', np.int8), ('label', np.str_, 1), ('pep', np.float64),
+                 ('is decoy', np.bool_)]
+        for kwargs in [dict(key='score', is_decoy='is decoy', fdr=0.5, full_output=False),
+                       dict(key='score', is_decoy='is decoy', fdr=0.5, full_output=True),
+                       dict(key='score', pep='pep', fdr=0.02, full_output=False),
+                       dict(key='score', pep='pep', fdr=0.02, full_output=True)]:
+            for index in [pd.RangeIndex(52), ['x', 'y'] * 26]:  # unique and duplicate labels
+                psms = pd.DataFrame(
+                    np.array([(s, l, p, self.is_decoy((s, l, p)))
+                              for s, l, p in self.psms], dtype=dtype),
+                    index=index)
+                before = psms.copy(deep=True)
+                if kwargs['full_output']:
+                    aux.filter(psms, **kwargs)
+                else:
+                    with aux.filter(psms, **kwargs) as f:
+                        list(f)
+                pd.testing.assert_frame_equal(psms, before)
 
     def test_filter_chain(self):
         f = aux.filter.chain(self.psms, self.psms, key=self.key, is_decoy=self.is_decoy, fdr=0.5)
@@ -822,6 +989,11 @@ class RegressionTest(unittest.TestCase):
     def test_linear_regression_simple_perpendicular(self):
         result = aux.linear_regression_perpendicular(self.x, self.y)
         self._test_linreg(result)
+
+    def test_linear_regression_fixed_b(self):
+        a, b, r, stderr = aux.linear_regression([1, 2, 3, 4], [3, 5, 7, 9.5], b=0.0)
+        self.assertAlmostEqual(a, 2.4)
+        self.assertEqual(b, 0.0)
 
     def test_linear_regression_no_y_list(self):
         x = list(zip(self.x, self.y))

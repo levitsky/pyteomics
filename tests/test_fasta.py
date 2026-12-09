@@ -46,6 +46,22 @@ class ReadWriteTest(unittest.TestCase):
         with fasta.IndexedFASTA(self.fasta_file) as ir:
             self.assertEqual(self.fasta_entries_short[2], ir[key])
 
+    def test_indexed_single_record(self):
+        data = b'>sp|P02768|ALBU_HUMAN Albumin OS=Homo sapiens OX=9606 GN=ALB PE=1 SV=2\nMKWVTFISLLFLFSSAYS\n'
+        reader = fasta.IndexedFASTA(io.BytesIO(data))
+        self.assertEqual(list(reader.index), [data[1:data.index(b'\n')].decode()])
+        self.assertEqual(fasta.IndexedUniProt(io.BytesIO(data))['P02768'].sequence, 'MKWVTFISLLFLFSSAYS')
+
+    def test_indexed_record_longer_than_block(self):
+        data = b'>a\n' + b'A' * 100 + b'\n>b\nPEP\n'
+        for block_size in (1, 7, 64, 1000000):
+            reader = fasta.IndexedFASTA(io.BytesIO(data), block_size=block_size)
+            self.assertEqual([(p.description, p.sequence) for p in reader], [('a', 'A' * 100), ('b', 'PEP')])
+
+    def test_indexed_empty_header_keeps_offsets(self):
+        reader = fasta.IndexedFASTA(io.BytesIO(b'>a\nAAAA\n>\n>b\nCCCC\n'))
+        self.assertEqual(reader['b'], ('b', 'CCCC'))
+
     def test_two_layer_retrieve(self):
         with fasta.TwoLayerIndexedFASTA(self.fasta_file, r'test sequence (.*)') as tlir:
             self.assertEqual(self.fasta_entries_short[2], tlir['4'])
