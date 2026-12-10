@@ -91,6 +91,11 @@ class ElectrochemTest(unittest.TestCase):
                pK_nterm={'H-': {'A': [(7.0, 1)]}}),
             6.0)
 
+    def test_gravy(self):
+        from pyteomics.electrochem import gravy
+        # the mean Kyte-Doolittle hydropathy of P, E, P, T, I, D, E
+        self.assertAlmostEqual(gravy('PEPTIDE'), (-1.6 - 3.5 - 1.6 - 0.7 + 4.5 - 3.5 - 3.5) / 7)
+
     def test_charge_input(self):
         for i in range(0, 14):
             self.assertAlmostEqual(
