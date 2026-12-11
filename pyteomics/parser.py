@@ -780,7 +780,7 @@ def icleave(sequence, rule, missed_cleavages=0, min_length=None, max_length=None
             rule = psims_rules[rule]
         elif rule in _psims_index:
             rule = _psims_index[rule]
-        elif re.search(r'[a-z]', rule):
+        elif isinstance(rule, str) and re.search(r'[a-z]', rule):
             warnings.warn('Interpreting the rule as a regular expression: {}. Did you mistype the rule? '
                 'Specify `regex=True` to silence this warning.'.format(rule))
     exception = expasy_rules.get(exception, exception)
