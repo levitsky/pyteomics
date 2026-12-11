@@ -215,6 +215,9 @@ class MGFTest(unittest.TestCase):
             f.close()
         self.assertEqual(data.mgf_spectra_long[1], mgf.get_spectrum(self.path, key))
 
+    def test_get_spectrum_missing_title(self):
+        self.assertIsNone(mgf.get_spectrum(BytesIO(b'BEGIN IONS\nTITLE=a\n100 1\nEND IONS\n'), 'zz'))
+
     def test_key_access_ions(self):
         with mgf.IndexedMGF(self.path_annotated, read_ions=True) as f:
             np.testing.assert_array_equal(f['RAEYWENYPPAH||3']['ion array'], self.spectra_annotated[1]['ion array'])
