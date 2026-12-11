@@ -714,16 +714,18 @@ class MzTab(_MzTabParserBase):
 
     def _parse(self):
         for i, line in enumerate(self.file):
-            line = line.strip()
-            tokens = line.split("\t")
-            if not tokens:
+            # only the line break is removed, so that empty cells at the end of a line are kept
+            line = line.rstrip('\r\n')
+            if not line.strip():
                 continue
+            tokens = line.split("\t")
+            tokens[0] = tokens[0].strip()
             if tokens[0] == ("MTD"):
-                name = tokens[1]
-                value = self._cast_value(tokens[2])
+                name = tokens[1].strip()
+                value = self._cast_value(tokens[2].strip() if len(tokens) > 2 else '')
                 self.metadata[name] = value
             elif tokens[0] == 'COM':
-                self.comments.append(self._cast_value(tokens[1]))
+                self.comments.append(self._cast_value(tokens[1].strip()) if len(tokens) > 1 else '')
             # headers
             elif tokens[0] == "PRH":
                 self.protein_table.header = tokens[1:]
