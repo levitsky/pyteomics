@@ -1,4 +1,4 @@
-5.1a11
+5.1a12
 ------
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -48,6 +48,8 @@
    (`#270 <https://github.com/levitsky/pyteomics/pull/270>`_ by Jeroen Van Goey).
  - Keep the order of unlocalised and labile modifications when writing ProForma
    (`#264 <https://github.com/levitsky/pyteomics/pull/264>`_ by Jeroen Van Goey).
+ - Keep trailing zeros of whole numbers when formatting ProForma mass shifts
+   (`#258 <https://github.com/levitsky/pyteomics/pull/258>`_ by Jeroen Van Goey).
 
 
 5.0.2
