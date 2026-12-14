@@ -124,6 +124,13 @@ class ProFormaTest(unittest.TestCase):
             messages.remove(tag.value)
         assert len(messages) == 0
 
+    def test_mass_shift_formatting(self):
+        for text, expected in [("PEP[+10.0]", "PEP[+10]"), ("PEP[+80.0]", "PEP[+80]"), ("PEP[-20.0]", "PEP[-20]"),
+                               ("PEP[+100.00]", "PEP[+100]"), ("PEP[+1.50]", "PEP[+1.5]"), ("PEP[-0.004]", "PEP[-0.004]")]:
+            self.assertEqual(str(ProForma.parse(text)), expected)
+        self.assertAlmostEqual(ProForma.parse(str(ProForma.parse("PEP[+10.0]"))).mass,
+                               ProForma.parse("PEP[+10.0]").mass)
+
     def test_formula(self):
         i = ProForma.parse("SEQUEN[Formula:[13C2]CH6N]CE")
         mod = i[-3][1][0]
