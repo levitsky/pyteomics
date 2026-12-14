@@ -3935,10 +3935,10 @@ def to_proforma(
         if local_charge != charge_state.charge:
             primary.append("/{!s}".format(charge_state.format_local(local_charge_to_remove=local_charge)))
     if labile_modifications:
-        primary.extendleft(["{{{!s}}}".format(m) for m in labile_modifications])
+        primary.extendleft(reversed(["{{{!s}}}".format(m) for m in labile_modifications]))
     if unlocalized_modifications:
         primary.appendleft("?")
-        primary.extendleft(["[{!s}]".format(m) for m in unlocalized_modifications])
+        primary.extendleft(reversed(["[{!s}]".format(m) for m in unlocalized_modifications]))
     primary.appendleft("".join(buffer))
     return "".join(primary)
 
