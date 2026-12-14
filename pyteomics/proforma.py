@@ -2859,6 +2859,11 @@ class Parser:
                 self.state,
             )
 
+    def init_charge_state(self):
+        self.state = CHARGE_START
+        self.charge_buffer = NumberParser()
+        self.adduct_buffer = AdductParser()
+
     def handle_seq(self, c: str):
         state = self.state
         if state == INTERVAL_INIT:
@@ -2914,9 +2919,7 @@ class Parser:
             self.index += 1
             self.depth = 1
         elif c == '/':
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
-            self.adduct_buffer = AdductParser()
+            self.init_charge_state()
         elif c == '+':
             if self.current_interval is not None:
                 raise ProFormaError(
@@ -3016,8 +3019,7 @@ class Parser:
             self.index += 1
             self.depth = 1
         elif c == "/":
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
+            self.init_charge_state()
         elif c == "+":
             self._handle_chimeric_separator()
         elif c == "(":
@@ -3133,8 +3135,7 @@ class Parser:
 
     def handle_post_tag_after(self, c: str):
         if c == "/":
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
+            self.init_charge_state()
         elif c == "+":
             self._handle_chimeric_separator()
         elif c == "[":
