@@ -4031,7 +4031,7 @@ def _composition_items(composition: Composition) -> Dict[str, int]:
 def modifications_equivalent(tags_a: Optional[Iterable[TagBase]],
                              tags_b: Optional[Iterable[TagBase]],
                              mass_tolerance: float = DEFAULT_MASS_TOLERANCE,
-                             allow_mass_shifts: bool = True,
+                             allow_mass_shifts: bool = False,
                              ignore_missing: bool = False) -> bool:
     """
     Test whether two collections of tags describe the same chemical change.
@@ -4049,16 +4049,14 @@ def modifications_equivalent(tags_a: Optional[Iterable[TagBase]],
         The two collections of tags to compare. Tags which are not modifications
         are skipped.
     mass_tolerance : float, optional
-        The absolute tolerance in daltons used when the comparison falls back to
-        mass. Defaults to :const:`DEFAULT_MASS_TOLERANCE`.
+        The absolute tolerance in daltons for mass comparisons.
+        Defaults to :const:`DEFAULT_MASS_TOLERANCE`.
     allow_mass_shifts : bool, optional
-        If :const:`True` (default), when either side has a tag without a composition,
-        such as a bare mass shift, the two sides are compared by mass within
-        `mass_tolerance`. If :const:`False`, the parts of each side are compared
-        separately and nothing with a composition is matched by mass: the tags
-        whose composition is known must sum to the same composition, the tags
-        whose vocabulary gives no composition must be the same modifications, and
-        the bare mass shifts must sum to the same mass within `mass_tolerance`.
+        By default (:const:`False`), known compositions must sum to the same
+        composition, vocabulary terms without a composition must match by identity
+        and count, and bare mass shifts are compared by their summed masses within
+        `mass_tolerance`. If :const:`True` and either side has a tag without a
+        composition, the total mass of each side is compared within `mass_tolerance`.
     ignore_missing : bool, optional
         If :const:`True`, tags which cannot be resolved are skipped. If :const:`False`
         (default), a :class:`ModificationMassNotFoundError` is raised for them.
@@ -4254,7 +4252,7 @@ class ProForma(object):
 
     def is_equivalent(self, other: Union["ProForma", str, None],
                       mass_tolerance: float = DEFAULT_MASS_TOLERANCE,
-                      allow_mass_shifts: bool = True,
+                      allow_mass_shifts: bool = False,
                       include_labile: bool = True,
                       include_unlocalized: bool = True,
                       include_intervals: bool = True,
@@ -4271,9 +4269,9 @@ class ProForma(object):
 
         The residues must match exactly and in order. At every residue, every terminus and
         every other scope the modifications are compared as a *sum*, so stacked tags are
-        equivalent to the one combined tag that adds up to them. Where every tag in a scope
-        resolves to an elemental composition the compositions must match; where one does
-        not, as a bare mass shift does not, the masses are compared within `mass_tolerance`.
+        equivalent to the one combined tag that adds up to them. Known compositions are
+        compared by their elemental totals. Matching a bare mass shift to a named
+        modification or formula by mass requires `allow_mass_shifts=True`.
 
         Equating I with L, or deamidated N and Q with D and E, is a scoring choice rather
         than a ProForma one, and stays with the caller.
@@ -4287,12 +4285,11 @@ class ProForma(object):
             Defaults to :const:`DEFAULT_MASS_TOLERANCE`, which is wide enough for the
             three decimal places mass shifts are usually written with.
         allow_mass_shifts : bool, optional
-            If :const:`True` (default), a bare mass shift may match a modification whose
-            composition is known, by mass. If :const:`False`, nothing with a composition
-            is matched by mass: in each scope the known compositions must be equal, the
-            modifications whose vocabulary gives no composition must be the same ones, and
-            only the bare mass shifts are compared with each other by mass. See
-            :func:`modifications_equivalent`.
+            By default (:const:`False`), each scope compares known compositions by their
+            elemental totals, vocabulary terms without a composition by identity and count,
+            and bare mass shifts by their summed masses. If :const:`True` and any tag in
+            a scope lacks composition, compare the total masses within `mass_tolerance`.
+            See :func:`modifications_equivalent`.
         include_labile : bool, optional
             Compare labile modifications, as a sum over all of them. Defaults to :const:`True`.
         include_unlocalized : bool, optional
@@ -4324,6 +4321,8 @@ class ProForma(object):
         >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[Formula:O]K")
         True
         >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[+15.995]K")
+        False
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[+15.995]K", allow_mass_shifts=True)
         True
         >>> ProForma.parse("[Formula:H-2C1O1]-PEPTIDE").is_equivalent("[UNIMOD:5][UNIMOD:385]-PEPTIDE")
         True

@@ -1259,9 +1259,9 @@ class ProteoformsFunctionTest(unittest.TestCase):
 class IsEquivalentTest(unittest.TestCase):
     """Two peptidoforms describe the same molecule however each one is written."""
 
-    def test_same_modification_written_four_ways(self):
+    def test_same_modification_compares_by_composition(self):
         reference = ProForma.parse("PEPM[UNIMOD:35]K")
-        for spelling in ("PEPM[UNIMOD:35]K", "PEPM[Oxidation]K", "PEPM[Formula:O]K", "PEPM[+15.995]K"):
+        for spelling in ("PEPM[UNIMOD:35]K", "PEPM[Oxidation]K", "PEPM[Formula:O]K"):
             self.assertTrue(reference.is_equivalent(spelling), spelling)
             self.assertTrue(ProForma.parse(spelling).is_equivalent(reference), spelling)
 
@@ -1272,8 +1272,10 @@ class IsEquivalentTest(unittest.TestCase):
         self.assertTrue(combined.is_equivalent(stacked))
         self.assertTrue(stacked.is_equivalent(combined))
 
-    def test_c_terminal_stacked_tags(self):
-        self.assertTrue(ProForma.parse("PEPTIDE-[Formula:O]").is_equivalent("PEPTIDE-[+15.9949]"))
+    def test_c_terminal_mass_shift_requires_opt_in(self):
+        reference = ProForma.parse("PEPTIDE-[Formula:O]")
+        self.assertFalse(reference.is_equivalent("PEPTIDE-[+15.9949]"))
+        self.assertTrue(reference.is_equivalent("PEPTIDE-[+15.9949]", allow_mass_shifts=True))
 
     def test_fixed_modification_is_applied_first(self):
         self.assertTrue(ProForma.parse("<[UNIMOD:4]@C>PEPC").is_equivalent("PEPC[UNIMOD:4]"))
@@ -1287,6 +1289,12 @@ class IsEquivalentTest(unittest.TestCase):
 
     def test_different_residues(self):
         self.assertFalse(ProForma.parse("PEPTIDE").is_equivalent("PEPTIDK"))
+
+    def test_different_residue_order(self):
+        self.assertFalse(ProForma.parse("PEPTIDE").is_equivalent("PEPTDIE"))
+
+    def test_isoleucine_and_leucine_are_distinct(self):
+        self.assertFalse(ProForma.parse("PEPTIDE").is_equivalent("PEPTLDE"))
 
     def test_different_length(self):
         self.assertFalse(ProForma.parse("PEPTIDE").is_equivalent("PEPTIDEK"))
@@ -1303,27 +1311,30 @@ class IsEquivalentTest(unittest.TestCase):
     def test_information_tags_are_ignored(self):
         self.assertTrue(ProForma.parse("PEPT[UNIMOD:21|INFO:from the search]IDE").is_equivalent("PEPT[Phospho]IDE"))
 
-    def test_allow_mass_shifts_false_rejects_a_bare_shift(self):
+    def test_bare_shift_matches_a_named_modification_only_with_opt_in(self):
         reference = ProForma.parse("PEPM[UNIMOD:35]K")
+        shift = ProForma.parse("PEPM[+15.995]K")
+        self.assertFalse(reference.is_equivalent(shift))
+        self.assertFalse(shift.is_equivalent(reference))
         self.assertFalse(reference.is_equivalent("PEPM[+15.995]K", allow_mass_shifts=False))
-        # Two resolvable spellings are still equivalent.
-        self.assertTrue(reference.is_equivalent("PEPM[Oxidation]K", allow_mass_shifts=False))
-        # So are two bare shifts, which are compared with each other by mass.
-        self.assertTrue(ProForma.parse("PEPM[+15.995]K").is_equivalent("PEPM[+15.9949]K",
-                                                                      allow_mass_shifts=False))
+        self.assertTrue(reference.is_equivalent(shift, allow_mass_shifts=True))
+        self.assertTrue(shift.is_equivalent(reference, allow_mass_shifts=True))
 
-    def test_allow_mass_shifts_false_compares_terms_without_composition_by_identity(self):
+    def test_bare_shifts_compare_to_each_other_by_default(self):
+        self.assertTrue(ProForma.parse("PEPM[+15.995]K").is_equivalent("PEPM[+15.9949]K"))
+
+    def test_terms_without_composition_compare_by_identity_by_default(self):
         # Two terms whose vocabulary gives a mass but no composition.
         CustomModification.register("SameMassA", {"mass": 100.0})
         CustomModification.register("SameMassB", {"mass": 100.0})
         self.addCleanup(CustomModification.resolver.store.pop, "SameMassA")
         self.addCleanup(CustomModification.resolver.store.pop, "SameMassB")
         a = ProForma.parse("PEPT[Custom:SameMassA]IDE")
-        self.assertFalse(a.is_equivalent("PEPT[Custom:SameMassB]IDE", allow_mass_shifts=False))
-        self.assertFalse(a.is_equivalent("PEPT[+100]IDE", allow_mass_shifts=False))
-        self.assertTrue(a.is_equivalent("PEPT[Custom:SameMassA]IDE", allow_mass_shifts=False))
+        self.assertFalse(a.is_equivalent("PEPT[Custom:SameMassB]IDE"))
+        self.assertFalse(a.is_equivalent("PEPT[+100]IDE"))
+        self.assertTrue(a.is_equivalent("PEPT[Custom:SameMassA]IDE"))
         # With mass shifts allowed, they are compared by mass.
-        self.assertTrue(a.is_equivalent("PEPT[Custom:SameMassB]IDE"))
+        self.assertTrue(a.is_equivalent("PEPT[Custom:SameMassB]IDE", allow_mass_shifts=True))
 
     def test_custom_modification_is_not_skipped(self):
         CustomModification.register("CountedMod", {"mass": 100.0})
@@ -1331,17 +1342,19 @@ class IsEquivalentTest(unittest.TestCase):
         self.assertTrue(ProForma.parse("PEPT[Custom:CountedMod]IDE").sequence[3][1][0].is_modification())
         self.assertFalse(ProForma.parse("PEPT[Custom:CountedMod]IDE").is_equivalent("PEPTIDE"))
 
-    def test_allow_mass_shifts_false_keeps_a_stacked_shift_off_a_composition(self):
+    def test_stacked_shift_matches_total_mass_only_with_opt_in(self):
         # [Oxidation][+10] has the same mass as [+25.995], but its oxygen cannot be matched by mass.
         stacked = ProForma.parse("PEPM[Oxidation][+10]K")
-        self.assertTrue(stacked.is_equivalent("PEPM[+25.995]K"))
-        self.assertFalse(stacked.is_equivalent("PEPM[+25.995]K", allow_mass_shifts=False))
-        self.assertTrue(stacked.is_equivalent("PEPM[Formula:O][+10.0001]K", allow_mass_shifts=False))
+        self.assertTrue(stacked.is_equivalent("PEPM[+25.995]K", allow_mass_shifts=True))
+        self.assertFalse(stacked.is_equivalent("PEPM[+25.995]K"))
+        self.assertTrue(stacked.is_equivalent("PEPM[Formula:O][+10.0001]K"))
 
     def test_mass_tolerance(self):
         reference = ProForma.parse("PEPM[UNIMOD:35]K")
-        self.assertTrue(reference.is_equivalent("PEPM[+15.995]K", mass_tolerance=DEFAULT_MASS_TOLERANCE))
-        self.assertFalse(reference.is_equivalent("PEPM[+15.995]K", mass_tolerance=1e-6))
+        self.assertTrue(reference.is_equivalent(
+            "PEPM[+15.995]K", mass_tolerance=DEFAULT_MASS_TOLERANCE, allow_mass_shifts=True))
+        self.assertFalse(reference.is_equivalent(
+            "PEPM[+15.995]K", mass_tolerance=1e-6, allow_mass_shifts=True))
 
     def test_unresolvable_tag_raises(self):
         with self.assertRaises(ModificationMassNotFoundError):
@@ -1425,8 +1438,9 @@ class ModificationsEquivalentTest(unittest.TestCase):
     def test_mass_shift_against_composition(self):
         unimod = self.tags_at("PEPM[UNIMOD:35]K", 3)
         shift = self.tags_at("PEPM[+15.995]K", 3)
-        self.assertTrue(modifications_equivalent(unimod, shift))
+        self.assertFalse(modifications_equivalent(unimod, shift))
         self.assertFalse(modifications_equivalent(unimod, shift, allow_mass_shifts=False))
+        self.assertTrue(modifications_equivalent(unimod, shift, allow_mass_shifts=True))
 
     def test_unresolvable_tag(self):
         unknown = self.tags_at("PEPT[NotARealModification]IDE", 3)
