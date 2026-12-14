@@ -40,6 +40,8 @@
    (`#311 <https://github.com/levitsky/pyteomics/pull/311>`_ by Jonas Scheid).
  - Accept NumPy scalars in indexing parsers as index and time keys
    (`#294 <https://github.com/levitsky/pyteomics/pull/294>`_ by Jeroen Van Goey).
+ - Keep interval modifications when slicing a ProForma sequence
+   (`#262 <https://github.com/levitsky/pyteomics/pull/262>`_ by Jeroen Van Goey).
 
 
 5.0.2
