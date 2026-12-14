@@ -297,6 +297,27 @@ class MassTest(unittest.TestCase):
             mass.most_probable_isotopic_composition(formula='A20F10', elements_with_isotopes=['F'], mass_data=self.mass_data),
             (mass.Composition({'A': 20, 'F[6]': 7, 'F[7]': 3}, mass_data=self.mass_data), (0.3)**3 * (0.7)**7 * 120))
 
+    def test_most_probable_isotopic_composition_is_mode(self):
+        # 47 * 0.0107 rounds to one 13C, but no 13C is about twice as likely
+        comp, abundance = mass.most_probable_isotopic_composition(formula='C47')
+        self.assertEqual(comp, mass.Composition({'C[12]': 47}))
+        self.assertAlmostEqual(abundance, mass.nist_mass['C'][12][1] ** 47)
+        for n in range(1, 300):
+            comp, abundance = mass.most_probable_isotopic_composition(formula='C{}'.format(n))
+            k = comp['C[13]']
+            for other in (k - 1, k + 1):
+                if 0 <= other <= n:
+                    self.assertGreaterEqual(abundance, mass.isotopic_composition_abundance(
+                        composition={'C[12]': n - other, 'C[13]': other}))
+
+    def test_most_probable_isotopic_composition_labeled_input(self):
+        expected = mass.most_probable_isotopic_composition(formula='F10', mass_data=self.mass_data)
+        self.assertEqual(
+            mass.most_probable_isotopic_composition(formula='F[6]3F7', mass_data=self.mass_data), expected)
+        self.assertEqual(
+            mass.most_probable_isotopic_composition(composition={'F[6]': 3, 'F[7]': 7}, mass_data=self.mass_data),
+            expected)
+
     def test_isotopic_composition_abundance(self):
         for peplen in range(1, 10):
             self.assertAlmostEqual(

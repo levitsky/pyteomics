@@ -541,7 +541,7 @@ class XML(FileReader):
         """Clear the element ID cache"""
         self._id_dict = {}
 
-    def _find_by_id_no_reset(self, elem_id, id_key=None):
+    def _find_by_id_no_reset(self, elem_id, id_key=None, recover=False):
         """
         An almost exact copy of :meth:`get_by_id` with the difference that it does
         not reset the file reader's position before iterative parsing.
@@ -550,6 +550,10 @@ class XML(FileReader):
         ----------
         elem_id : str
             The element id to query for
+        id_key : str, optional
+            The name of the XML attribute to use for lookup.
+        recover : bool, optional
+            Do not raise on the content after the element, for parsing from its offset.
 
         Returns
         -------
@@ -559,7 +563,8 @@ class XML(FileReader):
         if id_key is None:
             id_key = self._default_id_attr
         for event, elem in etree.iterparse(
-                self._source, events=('start', 'end'), remove_comments=True, huge_tree=self._huge_tree):
+                self._source, events=('start', 'end'), remove_comments=True, huge_tree=self._huge_tree,
+                recover=recover):
             if event == 'start':
                 if elem.attrib.get(id_key) == elem_id:
                     found = True
@@ -739,7 +744,10 @@ class CVParamParser(XML):
             unit_accesssion = attribs.get('unitAccession')
             unit_name = attribs.get('unitName')
             if self.cv is not None and unit_name is None and unit_accesssion is not None:
-                unit_name = self.cv[unit_accesssion].name
+                try:
+                    unit_name = self.cv[unit_accesssion].name
+                except KeyError:  # a term missing from the loaded CV, e.g. a newer one
+                    unit_name = None
             unit_info = unit_name or unit_accesssion
         return unit_info
 
@@ -753,8 +761,11 @@ class CVParamParser(XML):
 
         # check for type information in CV
         if self.cv is not None and 'accession' in attribs and 'value' in attribs and attribs.get('cvRef') in {'PSI-MS', 'MS'}:
-            entity = self.cv[attribs['accession']]
-            for r in entity.relationship:
+            try:
+                entity = self.cv[attribs['accession']]
+            except KeyError:  # a term missing from the loaded CV, e.g. a newer one
+                entity = None
+            for r in (entity.relationship if entity is not None else ()):
                 if isinstance(r, HasValueTypeRelationship):
                     for type_name, types in self._cvparam_types.items():
                         if r.value_type.id in types:
@@ -1255,7 +1266,7 @@ class IndexedXML(IndexedReaderMixin, XML):
             self._source.seek(offset)
             if id_key is None:
                 id_key = self._indexed_tag_keys.get(element_type)
-            elem = self._find_by_id_no_reset(elem_id, id_key=id_key)
+            elem = self._find_by_id_no_reset(elem_id, id_key=id_key, recover=True)
         except (KeyError, AttributeError, etree.LxmlError):
             elem = self._find_by_id_reset(elem_id, id_key=id_key)
         data = self._get_info_smart(elem, **kwargs)
