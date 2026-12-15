@@ -4023,11 +4023,6 @@ def _aggregate_modifications(tags: Optional[Iterable[TagBase]], ignore_missing: 
     return _ScopeModifications(composition, uncomposed, shift_count, shift_mass, mass)
 
 
-def _composition_items(composition: Composition) -> Dict[str, int]:
-    """Drop zero counts so that two compositions reached by different routes compare equal."""
-    return {element: count for element, count in composition.items() if count}
-
-
 def modifications_equivalent(tags_a: Optional[Iterable[TagBase]],
                              tags_b: Optional[Iterable[TagBase]],
                              mass_tolerance: float = DEFAULT_MASS_TOLERANCE,
@@ -4070,10 +4065,10 @@ def modifications_equivalent(tags_a: Optional[Iterable[TagBase]],
     scope_a = _aggregate_modifications(tags_a, ignore_missing)
     scope_b = _aggregate_modifications(tags_b, ignore_missing)
     if scope_a.resolved and scope_b.resolved:
-        return _composition_items(scope_a.composition) == _composition_items(scope_b.composition)
+        return scope_a.composition == scope_b.composition
     if allow_mass_shifts:
         return abs(scope_a.mass - scope_b.mass) <= mass_tolerance
-    return (_composition_items(scope_a.composition) == _composition_items(scope_b.composition)
+    return (scope_a.composition == scope_b.composition
             and scope_a.uncomposed == scope_b.uncomposed
             and abs(scope_a.shift_mass - scope_b.shift_mass) <= mass_tolerance)
 
