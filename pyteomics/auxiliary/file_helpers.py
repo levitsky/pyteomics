@@ -14,6 +14,7 @@ import os
 from abc import ABCMeta
 from queue import Empty
 from collections.abc import Sequence
+from numbers import Integral, Real
 
 try:
     import pandas as pd
@@ -284,12 +285,12 @@ class IndexedReaderMixin(NoOpBaseReader):
     def __getitem__(self, key):
         if isinstance(key, (str, bytes)):
             return self.get_by_id(key)
-        if isinstance(key, int):
-            return self.get_by_index(key)
+        if isinstance(key, Integral):
+            return self.get_by_index(int(key))
         if isinstance(key, Sequence):
             if not key:
                 return []
-            if isinstance(key[0], int):
+            if isinstance(key[0], Integral):
                 return self.get_by_indexes(key)
             if isinstance(key[0], (str, bytes)):
                 return self.get_by_ids(key)
@@ -297,7 +298,7 @@ class IndexedReaderMixin(NoOpBaseReader):
             for item in (key.start, key.stop, key.step):
                 if item is not None:
                     break
-            if isinstance(item, int):
+            if isinstance(item, Integral):
                 return self.get_by_index_slice(key)
             if isinstance(item, (str, bytes)):
                 return self.get_by_key_slice(key)
@@ -358,8 +359,8 @@ class RTLocator():
                 lo = mid
 
     def __getitem__(self, key):
-        if isinstance(key, (int, float)):
-            return self._get_scan_by_time(key)[1]
+        if isinstance(key, Real):
+            return self._get_scan_by_time(float(key))[1]
         if isinstance(key, Sequence):
             return [self._get_scan_by_time(t)[1] for t in key]
         if isinstance(key, slice):

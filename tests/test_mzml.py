@@ -251,6 +251,13 @@ class MzmlTest(unittest.TestCase):
             self.assertEqual(mzml_spectra[1], reader.time[0.1])
             self.assertEqual(mzml_spectra, reader.time[0:0.1])
 
+    def test_lookups_with_numpy_scalars(self):
+        with MzML(self.path) as reader:
+            first = reader[0]
+            self.assertEqual(reader[np.int64(0)]['id'], first['id'])
+            self.assertEqual(reader.time[np.float32(0.0)]['id'], first['id'])
+            self.assertEqual(reader.time[np.int64(0)]['id'], first['id'])
+
     def test_numpress_slof(self):
         data = mzml_spectra[0]['intensity array']
         encoded = base64.b64encode(pynumpress.encode_slof(data, pynumpress.optimal_slof_fixed_point(data)).tobytes()).decode('ascii')
