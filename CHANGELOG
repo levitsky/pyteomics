@@ -57,7 +57,7 @@
  - Add :py:meth:`ProForma.is_equivalent` and :py:func:`proforma.modifications_equivalent` to compare
    modifications by composition, including Unimod accessions, modification names, formulas and
    stacked tags. To match bare mass shifts to named modifications or formulas by mass, pass
-   ``allow_mass_shifts=True`` (`#232 <https://github.com/levitsky/pyteomics/issues/232>`_ by Jeroen Van Goey).
+   ``allow_mass_shifts=True`` (`#310 <https://github.com/levitsky/pyteomics/pull/310>`_ by Jeroen Van Goey).
 
 
 5.0.2
