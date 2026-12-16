@@ -829,7 +829,8 @@ def _log_pi_r(d, k, p=0.5):
     try:
         consecutive = (k.ndim == 1 and k.size
                        and d == int(d) and int(d) >= 0
-                       and int(d) + k.size <= _log_fact_cap)
+                       and int(d) + k.size <= _log_fact_cap
+                       and np.array_equal(k, np.arange(k.size)))
     except (AttributeError, TypeError):  # no NumPy: scalars only, slow path
         pass
     if consecutive:
