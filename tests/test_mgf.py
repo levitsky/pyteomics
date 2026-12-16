@@ -9,6 +9,7 @@ import unittest
 import pickle
 import shutil
 import json
+from io import BytesIO, StringIO
 from pathlib import Path
 from collections import OrderedDict
 import warnings
@@ -112,6 +113,18 @@ class MGFTest(unittest.TestCase):
                     else:
                         self.assertEqual(spec_data[key], spec_read[key])
 
+    def test_write_selects_fragment_annotation(self):
+        spectrum = {'params': {'title': 'sample', 'pepmass': 500},
+                    'm/z array': [100., 200.], 'intensity array': [10., 20.],
+                    'charge array': np.array([1, 2]), 'ion array': np.array(['b2+1', 'y3+2'])}
+        for write_ions, expected in [(True, ['b2+1', 'y3+2']), (False, ['1', '2'])]:
+            for use_numpy in (None, True, False):
+                with self.subTest(write_ions=write_ions, use_numpy=use_numpy):
+                    output = StringIO()
+                    mgf.write([spectrum], output, write_ions=write_ions, use_numpy=use_numpy)
+                    peaks = [line.split() for line in output.getvalue().splitlines() if line[:1].isdigit()]
+                    self.assertEqual([peak[2] for peak in peaks], expected)
+
     def test_read_array_conversion(self):
         with mgf.read(self.path, convert_arrays=0) as reader:
             self.assertEqual(data.mgf_spectra_lists, list(reader))
@@ -126,6 +139,27 @@ class MGFTest(unittest.TestCase):
 
     def test_header(self):
         self.assertEqual(self.header, self.header2)
+
+    def test_header_with_equals_in_value(self):
+        header = 'COM=Fraction=2\nMASS=Monoisotopic'
+        text = header + '\nBEGIN IONS\nTITLE=sample\nPEPMASS=500\n100 10\nEND IONS\n'
+        expected = {'com': 'Fraction=2', 'mass': 'Monoisotopic'}
+        with self.subTest(reader='read_header'):
+            self.assertEqual(mgf.read_header(StringIO(text)), expected)
+        for cls, source in [(mgf.MGF, StringIO(text)), (mgf.IndexedMGF, BytesIO(text.encode()))]:
+            with self.subTest(reader=cls.__name__), cls(source) as reader:
+                self.assertEqual(reader.header, expected)
+                self.assertEqual(next(reader)['params']['com'], 'Fraction=2')
+
+    def test_write_header_with_equals_in_value(self):
+        line = 'COM=Fraction=2'
+        spectrum = {'params': {'com': 'Fraction=2', 'title': 'sample', 'pepmass': 500},
+                    'm/z array': [100.0], 'intensity array': [10.0]}
+        for header in (line, [line]):
+            with self.subTest(header=header):
+                output = StringIO()
+                mgf.write([spectrum], output, header=header)
+                self.assertEqual(output.getvalue().splitlines().count(line), 1)
 
     def test_readwrite_ns(self):
         self.assertEqual(self.ns, len(self.spectra2))
@@ -310,6 +344,28 @@ class UtilityTest(unittest.TestCase):
         for s in ['1-', '-1', '-1.0']:
             with self.subTest(s=s):
                 self.assertEqual(mgf.MGFBase.parse_peak_charge(s), -1)
+
+    def test_rtinseconds_range_roundtrip(self):
+        for original, expected in [('95-97', (95.0, 97.0)), ('95.5', 95.5),
+                                   ('95-97,99-101', '95-97,99-101')]:
+            with self.subTest(original=original):
+                source = ('BEGIN IONS\nTITLE=Spectrum 3\nPEPMASS=1244.7\n'
+                          'SCANS=29-34\nRTINSECONDS={}\n100 1\nEND IONS\n').format(original)
+                with mgf.MGF(StringIO(source)) as reader:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter('ignore', UserWarning)
+                        spectra = list(reader)
+                self.assertEqual(spectra[0]['params']['rtinseconds'], expected)
+                with tempfile.TemporaryFile(mode='w+') as output:
+                    mgf.write(spectra, output=output)
+                    output.seek(0)
+                    written = output.read()
+                expected_text = '95.0-97.0' if isinstance(expected, tuple) else original
+                self.assertIn('RTINSECONDS=' + expected_text + '\n', written)
+                with mgf.IndexedMGF(BytesIO(written.encode('ascii'))) as reader:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter('ignore', UserWarning)
+                        self.assertEqual(reader[0]['params']['rtinseconds'], expected)
 
     def test_rtinseconds_range(self):
         for s in ['95-97', '95.0-97.0', '95.0-97']:

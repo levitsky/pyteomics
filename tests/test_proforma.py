@@ -124,11 +124,24 @@ class ProFormaTest(unittest.TestCase):
             messages.remove(tag.value)
         assert len(messages) == 0
 
+    def test_mass_shift_formatting(self):
+        for text, expected in [("PEP[+10.0]", "PEP[+10]"), ("PEP[+80.0]", "PEP[+80]"), ("PEP[-20.0]", "PEP[-20]"),
+                               ("PEP[+100.00]", "PEP[+100]"), ("PEP[+1.50]", "PEP[+1.5]"), ("PEP[-0.004]", "PEP[-0.004]")]:
+            self.assertEqual(str(ProForma.parse(text)), expected)
+        self.assertAlmostEqual(ProForma.parse(str(ProForma.parse("PEP[+10.0]"))).mass,
+                               ProForma.parse("PEP[+10.0]").mass)
+
     def test_formula(self):
         i = ProForma.parse("SEQUEN[Formula:[13C2]CH6N]CE")
         mod = i[-3][1][0]
         assert mod.composition == Composition(
             {'H': 6, 'C[13]': 2, 'C': 1, 'N': 1})
+
+    def test_formula_with_isotopes_in_second_tag(self):
+        for text in ("[Acetyl][Formula:[13C2]H2]-PEP", "(PE)[+1][Formula:[13C2]H2]P"):
+            parsed = ProForma.parse(text)
+            self.assertEqual(str(parsed), text)
+            self.assertEqual(ProForma.parse(str(parsed)), parsed)
 
     def test_gnome(self):
         gp = ProForma.parse("NEEYN[GNO:G59626AS]K")
@@ -137,6 +150,10 @@ class ProFormaTest(unittest.TestCase):
     def test_glycan(self):
         gp = ProForma.parse("NEEYN[Glycan:Hex5HexNAc4NeuAc1]K")
         self.assertAlmostEqual(gp.mass, 2709.016, 3)
+
+    def test_order_of_unlocalized_and_labile_modifications(self):
+        for text in ["[+1][+2]?PEP", "[Phospho][Oxidation]?PEPM", "{+1}{+2}PEP", "{Glycan:Hex}{Glycan:HexNAc}PEP"]:
+            self.assertEqual(str(ProForma.parse(text)), text)
 
     def test_c_terminal_modification(self):
         i = ProForma.parse(
@@ -153,6 +170,17 @@ class ProFormaTest(unittest.TestCase):
         sub = i[2:9]
         self.assertEqual(str(sub), "EVT[#g1]S[#g1]ES[#g1]P")
         self.assertEqual(sub.group_ids, ["#g1"])
+
+    def test_slice_with_intervals(self):
+        parsed = ProForma.parse("PE(PT)[+1]IDE")
+        self.assertEqual(parsed[:], parsed)
+        self.assertEqual(str(parsed[-5:]), "(PT)[+1]IDE")
+        self.assertEqual(str(parsed[:-1]), "PE(PT)[+1]ID")
+        self.assertAlmostEqual(parsed[:-1].mass, parsed[:6].mass)
+        self.assertEqual(str(ProForma.parse("PE(PTID)[+1]E")[3:5]), "(TI)[+1]")
+        self.assertEqual(ProForma.parse("(iW)[+1]KLX")[0:0].intervals, [])
+        with self.assertRaises(ValueError):
+            parsed[::2]
 
     def test_fragments(self):
         i = ProForma.parse("PEPTIDE")
@@ -258,6 +286,12 @@ class ProFormaTest(unittest.TestCase):
             self.assertEqual(i.charge_state.charge, charge)
             self.assertEqual(i.charge_state.adducts, adducts)
 
+    def test_adducts_after_c_terminal_or_interval_tag(self):
+        for text in ("PEP-[+1]/[Na:z+1]", "(PEP)[+1]/[Na:z+1]", "PEP-[Amidated]/2[Na+]"):
+            parsed = ProForma.parse(text)
+            self.assertEqual(parsed.charge_state.adducts[0].name, "Na", text)
+        self.assertEqual(ProForma.parse("PEP-[+1]/[Na:z+1]").charge_state.charge, 1)
+
     def test_chimeric_parse_requires_opt_in(self):
         with self.assertRaisesRegex(ProFormaError, 'chimeric=True'):
             parse('PEPTIDE+ELVIS')
@@ -351,6 +385,31 @@ class ProFormaTest(unittest.TestCase):
             assert p.names[i] == ''
             assert str(p) == "({})PEPTIDE".format(">" * i)
 
+    def test_fixed_terminal_modification_masses(self):
+        sequence = 'QATPEILTWCNSIGCLKG'
+        neutral = ProForma.parse(sequence)
+        for target, delta, explicit in [
+            ('C-term', 'HNO-1', sequence + '-[Formula:HNO-1]'),
+            ('C-term:G', 'HNO-1', sequence + '-[Formula:HNO-1]'),
+            ('N-term', 'C2H2O', '[Formula:C2H2O]-' + sequence),
+            ('N-term:Q', 'H-3N-1', '[Formula:H-3N-1]-' + sequence),
+        ]:
+            with self.subTest(target=target):
+                fixed = ProForma.parse('<[Formula:{}]@{}>{}'.format(delta, target, sequence))
+                localized = ProForma.parse(explicit)
+                expected = mass.calculate_mass(sequence=sequence) + mass.calculate_mass(formula=delta)
+                self.assertAlmostEqual(fixed.mass, expected, places=7)
+                self.assertAlmostEqual(fixed.composition().mass(), expected, places=7)
+                for ion_type in ('b', 'y'):
+                    self.assertSequenceAlmostEqual(fixed.fragments(ion_type), localized.fragments(ion_type))
+                unaffected = 'b' if target.startswith('C-term') else 'y'
+                self.assertSequenceAlmostEqual(fixed.fragments(unaffected), neutral.fragments(unaffected))
+
+    def assertSequenceAlmostEqual(self, observed, expected):
+        self.assertEqual(len(observed), len(expected))
+        for a, b in zip(observed, expected):
+            self.assertAlmostEqual(a, b, places=7)
+
     def test_chimeric_adduct_separator(self):
         forms = ProForma.parse('PEPTIDE/[Na:z+1,H:z+1]+ELVIS/2', chimeric=True)
         self.assertEqual(len(forms), 2)
@@ -370,6 +429,18 @@ class ProFormaTest(unittest.TestCase):
                 i = ProForma.parse(seq)
                 self.assertEqual(i.composition(), neutral_comp)
                 self.assertEqual(i.composition(include_charge=True), neutral_comp + adducts)
+
+    def test_composition_with_explicit_charge_state(self):
+        sodium_ion = ProForma.parse('PEPTIDE/[Na:z+1]').charge_state
+        neutral = Composition(sequence='PEPTIDE')
+        expected = neutral + Composition({'Na': 1, 'e-': -1})
+        for text in ['PEPTIDE', 'PEPTIDE/2']:
+            with self.subTest(text=text):
+                peptide = ProForma.parse(text)
+                self.assertEqual(peptide.composition(include_charge=sodium_ion), expected)
+                self.assertEqual(peptide.composition(include_charge=ChargeState(0)), neutral)
+                self.assertEqual(peptide.composition(), neutral)
+                self.assertAlmostEqual(peptide.mz(charge=sodium_ion), expected.mass())
 
     def test_adduct_formatting(self):
         ap = AdductParser()
@@ -397,6 +468,10 @@ class ProFormaTest(unittest.TestCase):
         for seq, comp in zip(sequences, comps):
             i = ProForma.parse(seq)
             self.assertEqual(i.composition(), comp)
+
+    def test_composition_of_lowercase_residues(self):
+        self.assertEqual(ProForma.parse("pePTIDE").composition(), ProForma.parse("PEPTIDE").composition())
+        self.assertAlmostEqual(ProForma.parse("pePTIDE").composition().mass(), ProForma.parse("PEPTIDE").mass)
 
     def test_missing_composition(self):
         sequences = ['P[+79.966]EPTIDE']

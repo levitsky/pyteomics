@@ -1190,10 +1190,11 @@ class MassModification(TagBase):
         return self.__class__(self.value, [e.copy() for e in self.extra], self.group_id)
 
     def _format_main(self):
-        if self.value >= 0:
-            return ('+{0:0.{1}f}'.format(self.value, self._significant_figures)).rstrip('0').rstrip('.')
-        else:
-            return ('{0:0.{1}f}'.format(self.value, self._significant_figures)).rstrip('0').rstrip('.')
+        # adding 0.0 turns -0.0 into 0.0; only trailing zeros after a decimal point may be stripped
+        text = '{0:+.{1}f}'.format(self.value + 0.0, self._significant_figures)
+        if '.' in text:
+            text = text.rstrip('0').rstrip('.')
+        return text
 
     @property
     def provider(self):
@@ -1851,11 +1852,11 @@ class ModificationTarget(object):
         bool
             True if this target matches the given criteria
         """
-        if (n_term and self.n_term) or (c_term and self.c_term):
-            if (self.aa and aa.upper() == self.aa) or self.aa is None:
-                return True
-            return False
-        return self.aa == aa or self.aa is None
+        if self.n_term or self.c_term:
+            if not ((n_term and self.n_term) or (c_term and self.c_term)):
+                return False
+            aa = aa.upper()
+        return self.aa is None or self.aa == aa
 
     @classmethod
     def from_str(cls, target: str):
@@ -2151,16 +2152,13 @@ class TaggedInterval(object):
         if not valid:
             return None
         new = self.copy()
-        if start is not None:
-            diff = self.start - start
-            if diff < 0:
-                diff = 0
-            new.start = diff
-        if end is not None:
-            width = min(new.end, end) - self.start
-        else:
-            width = self.end - max(start, self.start)
-        new.end = new.start + width
+        start = 0 if start is None else start
+        end = self.end if end is None else end
+        # the part of the interval inside [start, end), in the coordinates of the slice
+        new.start = max(self.start, start) - start
+        new.end = min(self.end, end) - start
+        if new.end <= new.start:  # nothing of the interval is left, as in an empty slice
+            return None
         return new
 
 
@@ -2862,6 +2860,11 @@ class Parser:
                 self.state,
             )
 
+    def init_charge_state(self):
+        self.state = CHARGE_START
+        self.charge_buffer = NumberParser()
+        self.adduct_buffer = AdductParser()
+
     def handle_seq(self, c: str):
         state = self.state
         if state == INTERVAL_INIT:
@@ -2917,9 +2920,7 @@ class Parser:
             self.index += 1
             self.depth = 1
         elif c == '/':
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
-            self.adduct_buffer = AdductParser()
+            self.init_charge_state()
         elif c == '+':
             if self.current_interval is not None:
                 raise ProFormaError(
@@ -3006,6 +3007,7 @@ class Parser:
     def handle_post_interval_tag(self, c: str):
         if c == "[":
             self.state = INTERVAL_TAG
+            self.depth = 1
         elif c in self._VALID_AA:
             self.current_aa = c
             self.state = SEQ
@@ -3018,8 +3020,7 @@ class Parser:
             self.index += 1
             self.depth = 1
         elif c == "/":
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
+            self.init_charge_state()
         elif c == "+":
             self._handle_chimeric_separator()
         elif c == "(":
@@ -3055,6 +3056,7 @@ class Parser:
         elif c == "[":
             self.current_tag.bound()
             self.state = TAG_BEFORE
+            self.depth = 1
         else:
             raise ProFormaError(
                 f"Error In State {self.state}, unexpected {c} found at index {self.index}",
@@ -3134,8 +3136,7 @@ class Parser:
 
     def handle_post_tag_after(self, c: str):
         if c == "/":
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
+            self.init_charge_state()
         elif c == "+":
             self._handle_chimeric_separator()
         elif c == "[":
@@ -3935,10 +3936,10 @@ def to_proforma(
         if local_charge != charge_state.charge:
             primary.append("/{!s}".format(charge_state.format_local(local_charge_to_remove=local_charge)))
     if labile_modifications:
-        primary.extendleft(["{{{!s}}}".format(m) for m in labile_modifications])
+        primary.extendleft(reversed(["{{{!s}}}".format(m) for m in labile_modifications]))
     if unlocalized_modifications:
         primary.appendleft("?")
-        primary.extendleft(["[{!s}]".format(m) for m in unlocalized_modifications])
+        primary.extendleft(reversed(["[{!s}]".format(m) for m in unlocalized_modifications]))
     primary.appendleft("".join(buffer))
     return "".join(primary)
 
@@ -4034,23 +4035,27 @@ class ProForma(object):
 
     def __getitem__(self, i: Union[int, slice]):
         if isinstance(i, slice):
+            n = len(self)
+            # negative or missing bounds become positions in the sequence
+            start, stop, step = i.indices(n)
+            if step != 1:
+                raise ValueError("Slicing a ProForma sequence with a step is not supported")
+            stop = max(start, stop)
             props = self.properties.copy()
             ivs = []
             for iv in props['intervals']:
-                iv = iv._update_coordinates_sliced(
-                    i.start, i.stop)
+                iv = iv._update_coordinates_sliced(start, stop)
                 if iv is None:
                     continue
                 ivs.append(iv)
             props['intervals'] = ivs
 
-            if not (i.start is None or i.start == 0):
+            if start != 0:
                 props['n_term'] = None
-            n = len(self)
-            if not (i.stop is None or i.stop >= n):
+            if stop < n:
                 props['c_term'] = None
 
-            subseq = self.__class__(self.sequence[i], props)
+            subseq = self.__class__(self.sequence[start:stop], props)
             if subseq.group_ids:
                 kept_group_ids = []
                 for group_id in subseq.group_ids:
@@ -4387,13 +4392,9 @@ class ProForma(object):
         mass += _WATER_MASS
 
         if not reverse:
-            iterator = (iter(range(0, n - 1)))
-            n_term_v = 0
-            c_term_v = n - 1
+            iterator = iter(range(0, n - 1))
         else:
-            iterator = (reversed(range(1, n)))
-            n_term_v = n - 1
-            c_term_v = 0
+            iterator = reversed(range(1, n))
 
         for i in iterator:
             position = self.sequence[i]
@@ -4405,8 +4406,8 @@ class ProForma(object):
                 except KeyError:
                     warnings.warn("%r does not have an exact mass" % (aa, ))
 
-            n_term = i == n_term_v
-            c_term = i == c_term_v
+            n_term = i == 0
+            c_term = i == n - 1
             for rule in fixed_modifications:
                 if rule.is_valid(aa, n_term, c_term):
                     if rule.modification_tag.has_mass():
@@ -4581,6 +4582,7 @@ class ProForma(object):
             aa_comp = std_aa_comp
         try:
             for i, (aa, tags) in enumerate(self.sequence):
+                aa = aa.upper()  # as in `mass`, since the parser accepts lowercase residues
                 if aa != 'X':
                     comp += aa_comp[aa]
                 for tag in tags or []:
@@ -4601,7 +4603,9 @@ class ProForma(object):
         for tag in self.c_term or []:
             comp += get_comp(tag)
         comp += Composition({'O': 1, 'H': 1})  # Add -OH for C-terminus
-        if include_charge and self.charge_state:
+        if isinstance(include_charge, ChargeState):
+            comp += include_charge.composition()
+        elif include_charge and self.charge_state:
             comp += self.charge_state.composition()
         return comp
 

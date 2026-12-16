@@ -1,5 +1,6 @@
 from os import path
 import tempfile
+import io
 import unittest
 import random
 import string
@@ -44,6 +45,22 @@ class ReadWriteTest(unittest.TestCase):
         key = 'test sequence 4'
         with fasta.IndexedFASTA(self.fasta_file) as ir:
             self.assertEqual(self.fasta_entries_short[2], ir[key])
+
+    def test_indexed_single_record(self):
+        data = b'>sp|P02768|ALBU_HUMAN Albumin OS=Homo sapiens OX=9606 GN=ALB PE=1 SV=2\nMKWVTFISLLFLFSSAYS\n'
+        reader = fasta.IndexedFASTA(io.BytesIO(data))
+        self.assertEqual(list(reader.index), [data[1:data.index(b'\n')].decode()])
+        self.assertEqual(fasta.IndexedUniProt(io.BytesIO(data))['P02768'].sequence, 'MKWVTFISLLFLFSSAYS')
+
+    def test_indexed_record_longer_than_block(self):
+        data = b'>a\n' + b'A' * 100 + b'\n>b\nPEP\n'
+        for block_size in (1, 7, 64, 1000000):
+            reader = fasta.IndexedFASTA(io.BytesIO(data), block_size=block_size)
+            self.assertEqual([(p.description, p.sequence) for p in reader], [('a', 'A' * 100), ('b', 'PEP')])
+
+    def test_indexed_empty_header_keeps_offsets(self):
+        reader = fasta.IndexedFASTA(io.BytesIO(b'>a\nAAAA\n>\n>b\nCCCC\n'))
+        self.assertEqual(reader['b'], ('b', 'CCCC'))
 
     def test_two_layer_retrieve(self):
         with fasta.TwoLayerIndexedFASTA(self.fasta_file, r'test sequence (.*)') as tlir:
@@ -96,6 +113,51 @@ class ReadWriteTest(unittest.TestCase):
         with fasta.read(self.fasta_file) as f:
             self.assertEqual(list(fasta.decoy_entries(f, decoy_only=True, prefix='PREFIX_', mode='reverse')),
                 [('PREFIX_' + a, b[::-1]) for a, b in self.fasta_entries_long])
+
+
+class CommentLineTest(unittest.TestCase):
+    entries = [('P1 first protein', 'MKVLL'), ('P2 second protein', 'ACDE')]
+    body = '>P1 first protein\nMKV\nLL\n>P2 second protein\nACDE\n'
+
+    def _sequential(self, text, **kwargs):
+        with fasta.FASTA(io.StringIO(text), **kwargs) as f:
+            return list(f)
+
+    def _indexed(self, text, **kwargs):
+        with fasta.IndexedFASTA(io.BytesIO(text.encode('utf-8')), **kwargs) as f:
+            return list(f)
+
+    def test_leading_comment_block(self):
+        for text in [';a comment\n' + self.body,
+                     ';~schema: https://example.org/v1\n;~version: 1\n\n' + self.body,
+                     (';~schema: https://example.org/v1\n' + self.body).replace('\n', '\r\n')]:
+            for ignore_comments in [False, True]:
+                self.assertEqual(self._sequential(text, ignore_comments=ignore_comments), self.entries)
+                self.assertEqual(self._indexed(text, ignore_comments=ignore_comments), self.entries)
+                with fasta.read(io.StringIO(text), use_index=False, ignore_comments=ignore_comments) as f:
+                    self.assertEqual(list(f), self.entries)
+
+    def test_comment_block_before_later_entry(self):
+        text = '>P1 first protein\nMKVLL\n;a comment\n>P2 second protein\nACDE\n'
+        for ignore_comments in [False, True]:
+            self.assertEqual(self._sequential(text, ignore_comments=ignore_comments), self.entries)
+
+    def test_comment_after_header(self):
+        text = '>P1 first protein\n;more\nMKVLL\n>P2 second protein\nACDE\n'
+        self.assertEqual(self._sequential(text), [('P1 first protein more', 'MKVLL'), self.entries[1]])
+        self.assertEqual(self._sequential(text, ignore_comments=True), self.entries)
+
+    def test_comments_only(self):
+        for ignore_comments in [False, True]:
+            self.assertEqual(self._sequential(';a\n;b\n', ignore_comments=ignore_comments), [])
+
+    def test_leading_comment_block_parsed_header(self):
+        text = ';~schema: https://example.org/v1\n>sp|P01308|INS_HUMAN Insulin OS=Homo sapiens OX=9606 GN=INS PE=1 SV=1\nMALW\n'
+        with fasta.read(io.StringIO(text), use_index=False, flavor='uniprot') as f:
+            entries = list(f)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].description['id'], 'P01308')
+        self.assertEqual(entries[0].sequence, 'MALW')
 
 
 class DecoyTest(unittest.TestCase):

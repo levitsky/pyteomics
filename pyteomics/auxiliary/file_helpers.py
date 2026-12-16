@@ -14,6 +14,7 @@ import os
 from abc import ABCMeta
 from queue import Empty
 from collections.abc import Sequence
+from numbers import Integral, Real
 
 try:
     import pandas as pd
@@ -284,12 +285,12 @@ class IndexedReaderMixin(NoOpBaseReader):
     def __getitem__(self, key):
         if isinstance(key, (str, bytes)):
             return self.get_by_id(key)
-        if isinstance(key, int):
-            return self.get_by_index(key)
+        if isinstance(key, Integral):
+            return self.get_by_index(int(key))
         if isinstance(key, Sequence):
             if not key:
                 return []
-            if isinstance(key[0], int):
+            if isinstance(key[0], Integral):
                 return self.get_by_indexes(key)
             if isinstance(key[0], (str, bytes)):
                 return self.get_by_ids(key)
@@ -297,7 +298,7 @@ class IndexedReaderMixin(NoOpBaseReader):
             for item in (key.start, key.stop, key.step):
                 if item is not None:
                     break
-            if isinstance(item, int):
+            if isinstance(item, Integral):
                 return self.get_by_index_slice(key)
             if isinstance(item, (str, bytes)):
                 return self.get_by_key_slice(key)
@@ -358,8 +359,8 @@ class RTLocator():
                 lo = mid
 
     def __getitem__(self, key):
-        if isinstance(key, (int, float)):
-            return self._get_scan_by_time(key)[1]
+        if isinstance(key, Real):
+            return self._get_scan_by_time(float(key))[1]
         if isinstance(key, Sequence):
             return [self._get_scan_by_time(t)[1] for t in key]
         if isinstance(key, slice):
@@ -429,39 +430,29 @@ class IndexedTextReader(IndexedReaderMixin, FileReader):
                 setattr(self, key, state[key])
 
     def _chunk_iterator(self):
+        """Split the file into chunks at :attr:`delimiter`, which starts each chunk after the first.
+
+        The chunks concatenate back to the file exactly, so their lengths give byte offsets.
+        Text before the first delimiter, such as a file header, is yielded without one.
+        """
         fh = self._source.file
         delim = remove_bom(self.delimiter.encode(self.encoding))
-        buff = fh.read(self.block_size)
-        parts = buff.split(delim)
-        started_with_delim = buff.startswith(delim)
-        tail = parts[-1]
-        front = parts[:-1]
-        i = 0
-        for part in front:
-            i += 1
-            if part == b"":
-                continue
-            if i == 1:
-                if started_with_delim:
-                    yield delim + part
-                else:
-                    yield part
-            else:
-                yield delim + part
-        running = True
-        while running:
+        tail = b''
+        prefix = b''
+        while True:
             buff = fh.read(self.block_size)
-            if len(buff) == 0:
-                running = False
-                buff = tail
-            else:
-                buff = tail + buff
-            parts = buff.split(delim)
-            tail = parts[-1]
-            front = parts[:-1]
-            for part in front:
-                yield delim + part
-        yield delim + tail
+            if not buff:
+                break
+            parts = (tail + buff).split(delim)
+            tail = parts.pop()
+            for part in parts:
+                chunk = prefix + part
+                if chunk:
+                    yield chunk
+                prefix = delim
+        chunk = prefix + tail
+        if chunk:
+            yield chunk
 
     def _generate_offsets(self):
         i = 0
