@@ -1,4 +1,4 @@
-5.1a14
+5.1a15
 ------
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -55,6 +55,8 @@
    (`#272 <https://github.com/levitsky/pyteomics/pull/272>`_ by Jeroen Van Goey).
  - Keep empty cells at the end of mzTab lines
    (`#298 <https://github.com/levitsky/pyteomics/pull/298>`_ by Jeroen Van Goey).
+ - Respect `write_ions` and `write_charges` with NumPy MGF writer
+   (`#251 <https://github.com/levitsky/pyteomics/pull/251>`_ by Ricardo Pinho).
 
 
 5.0.2
