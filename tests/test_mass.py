@@ -153,6 +153,12 @@ class MassTest(unittest.TestCase):
             mass.Composition(sequence='XXY', aa_comp=self.aa_comp) + mass.Composition(sequence='YZZ', aa_comp=self.aa_comp),
             {atom: 2 for atom in 'ABCDE'})
 
+    def test_Composition_ne_ignores_zero_counts(self):
+        comp = mass.Composition(formula='H2')
+        self.assertTrue(comp == {'H': 2, 'C': 0})
+        self.assertFalse(comp != {'H': 2, 'C': 0})
+        self.assertTrue(comp != {'H': 1})
+
     def test_Composition_sub(self):
         # Test subtraction of Composition objects
         self.assertEqual({} - mass.Composition(sequence='XYZ', aa_comp=self.aa_comp),
