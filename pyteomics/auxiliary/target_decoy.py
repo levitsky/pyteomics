@@ -400,7 +400,12 @@ def _make_qvalues(read, is_decoy_prefix, is_decoy_suffix, key):
             if isinstance(peps, (str, bytes)):
                 peps = op.itemgetter(peps)
 
-        if callable(keyf) or callable(isdecoy):
+        if callable(keyf) or callable(isdecoy) or (full and not all(isinstance(arg, np.ndarray) for arg in args)):
+            # `get_scores` also collects the PSMs, which full output needs
+            if not (callable(keyf) or isinstance(keyf, (str, bytes))):
+                keyf = list(keyf)
+            if not (callable(isdecoy) or isinstance(isdecoy, (str, bytes))):
+                isdecoy = list(isdecoy)
             kwargs.pop('full_output', None)
             scores = np.array(get_scores(*args, **kwargs), dtype=dtype)
         else:
