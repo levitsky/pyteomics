@@ -835,13 +835,13 @@ def write(spectra, output=None, header='', key_order=_default_key_order, fragmen
                     X[:, 0] = spectrum['m/z array']
                     X[:, 1] = spectrum['intensity array']
                     np.savetxt(output, X, fmt=np_format_2)
-                elif isinstance(spectrum.get('charge array'), np.ndarray):
+                elif write_charges and isinstance(spectrum.get('charge array'), np.ndarray):
                     X = np.empty((len(spectrum['m/z array']), 3))
                     X[:, 0] = spectrum['m/z array']
                     X[:, 1] = spectrum['intensity array']
                     X[:, 2] = spectrum['charge array']
                     np.savetxt(output, X, fmt=np_format_3)
-                elif isinstance(spectrum.get('ion array'), np.ndarray):
+                elif write_ions and isinstance(spectrum.get('ion array'), np.ndarray):
                     X = np.empty((len(spectrum['m/z array']), 3), dtype=object)
                     X[:, 0] = spectrum['m/z array']
                     X[:, 1] = spectrum['intensity array']

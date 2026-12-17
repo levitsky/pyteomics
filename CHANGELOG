@@ -1,4 +1,4 @@
-5.1a14
+5.1a17
 ------
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -16,11 +16,14 @@
  - Speed up sequence parsing (`#230 <https://github.com/levitsky/pyteomics/pull/230>`_ by Bharat Kaurav).
  - Docstring fixes (`#237 <https://github.com/levitsky/pyteomics/pull/237>`_ by Dylan Pulver).
  - Rename the parameter in :py:meth:`MzMLb.get_by_id` to `elem_id`.
+ - Reuse log-factorials for finite-sample q-value correction
+   (`#243 <https://github.com/levitsky/pyteomics/pull/243>`_ by Ricardo Pinho and Lev Levitsky).
  - Remove duplicate terminal peptides from the output of :py:func:`parser.xcleave` and :py:func:`parser.icleave`
    (`#244 <https://github.com/levitsky/pyteomics/pull/244>`_ by Sriz Debnath).
  - Fix a bug affecting the correctness of :py:func:`auxiliary.filter` and its format-specific variants with `full_output=False`
    (`#242 <https://github.com/levitsky/pyteomics/pull/242>`_ by Ricardo Pinho and Lev Levitsky).
  - Write RTINSECONDS ranges in :py:func:`mgf.write` (`#238 <https://github.com/levitsky/pyteomics/pull/238>`_ by Ricardo Pinho).
+ - Honor the selected fragment annotation in :py:func:`mgf.write` when spectra contain both ion and charge arrays.
  - Fix default legend formatting in :py:func:`pylab_aux.scatter_trend`.
  - Add ``xscale`` and ``yscale`` parameters to :py:func:`pylab_aux.scatter_trend`,
    applying the corresponding transformations before the regression and plotting
@@ -58,6 +61,10 @@
    modifications by composition, including Unimod accessions, modification names, formulas and
    stacked tags. To match bare mass shifts to named modifications or formulas by mass, pass
    ``allow_mass_shifts=True`` (`#310 <https://github.com/levitsky/pyteomics/pull/310>`_ by Jeroen Van Goey).
+ - Respect `write_ions` and `write_charges` with NumPy MGF writer
+   (`#251 <https://github.com/levitsky/pyteomics/pull/251>`_ by Ricardo Pinho).
+ - Fix :py:class:`BasicComposition` inequality testing
+   (`#280 <https://github.com/levitsky/pyteomics/pull/280>`_ by Jeroen Van Goey).
 
 
 5.0.2

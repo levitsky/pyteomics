@@ -748,16 +748,44 @@ filter.chain = _make_chain(filter, 'filter', True)
 # filter.chain = TableJoiner._make_chain(filter)
 
 
+# Cap on the number of entries in the shared log-factorial table below
+# (~128 MB of float64). Kept outside the try block so the slice fast path
+# in `_log_pi_r` can always consult it.
+_log_fact_cap = 2 ** 24
+
 try:
     import numpy as np
-    _precalc_fact = np.log([math.factorial(n) for n in range(20)])
+    # Exact log-factorials for small arguments. The table is grown on demand
+    # by `_ensure_log_facts` (up to `_log_fact_cap` entries) for the internal
+    # slice-based fast path in `_log_pi_r`. Entries are computed exactly once
+    # by the same formula as in `log_factorial`, so results never depend on
+    # how far the table has grown.
+    _log_fact_cache = np.log([math.factorial(n) for n in range(20)])
+    # Number of exact entries the cache starts with. Also the fixed threshold
+    # separating the table lookup from the Stirling formula in
+    # `log_factorial`; it must not change when the cache grows.
+    _log_fact_exact = _log_fact_cache.size
+
+    def _ensure_log_facts(n):
+        global _log_fact_cache
+        c = _log_fact_cache
+        if n <= c.size:
+            return c
+        new_size = min(max(n, 2 * c.size), _log_fact_cap)
+        x = np.arange(c.size, new_size, dtype=np.float64)
+        new = np.empty(new_size)
+        new[:c.size] = c
+        new[c.size:] = x * np.log(x) - x + 0.5 * np.log(2 * np.pi * x)
+        _log_fact_cache = new  # rebind only after the new array is fully computed
+        return new
 
     def log_factorial(x):
         x = np.array(x)
-        pf = _precalc_fact
-        m = (x >= pf.size)
+        if x.size and np.min(x) < 0:
+            raise PyteomicsError('log_factorial is undefined for negative values: {}'.format(x))
+        m = (x >= _log_fact_exact)
         out = np.empty(x.shape)
-        out[~m] = pf[x[~m].astype(int)]
+        out[~m] = _log_fact_cache[x[~m].astype(int)]
         x = x[m]
         out[m] = x * np.log(x) - x + 0.5 * np.log(2 * np.pi * x)
         return out
@@ -795,6 +823,22 @@ except ImportError:
 
 
 def _log_pi_r(d, k, p=0.5):
+    # The fast path needs a non-empty 1-D array of consecutive indices
+    # (as passed by `_expectation`) and a whole-number `d` within the cap.
+    consecutive = False
+    try:
+        consecutive = (k.ndim == 1 and k.size
+                       and d == int(d) and int(d) >= 0
+                       and int(d) + k.size <= _log_fact_cap
+                       and np.array_equal(k, np.arange(k.size)))
+    except (AttributeError, TypeError):  # no NumPy: scalars only, slow path
+        pass
+    if consecutive:
+        di = int(d)
+        # All three factorials come from consecutive entries of the shared
+        # log-factorial table.
+        c = _ensure_log_facts(di + k.size)
+        return k * math.log(p) + c[di:di + k.size] - c[:k.size] - c[di]
     return k * math.log(p) + log_factorial(k + d) - log_factorial(k) - log_factorial(d)
 
 
