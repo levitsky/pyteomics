@@ -57,6 +57,10 @@
    (`#272 <https://github.com/levitsky/pyteomics/pull/272>`_ by Jeroen Van Goey).
  - Keep empty cells at the end of mzTab lines
    (`#298 <https://github.com/levitsky/pyteomics/pull/298>`_ by Jeroen Van Goey).
+ - Add :py:meth:`ProForma.is_equivalent` and :py:func:`proforma.modifications_equivalent` to compare
+   modifications by composition, including Unimod accessions, modification names, formulas and
+   stacked tags. To match bare mass shifts to named modifications or formulas by mass, pass
+   ``allow_mass_shifts=True`` (`#310 <https://github.com/levitsky/pyteomics/pull/310>`_ by Jeroen Van Goey).
  - Respect `write_ions` and `write_charges` with NumPy MGF writer
    (`#251 <https://github.com/levitsky/pyteomics/pull/251>`_ by Ricardo Pinho).
  - Fix :py:class:`BasicComposition` inequality testing
