@@ -1,4 +1,4 @@
-5.1a18
+5.1a19
 ------
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -65,6 +65,8 @@
    (`#251 <https://github.com/levitsky/pyteomics/pull/251>`_ by Ricardo Pinho).
  - Fix :py:class:`BasicComposition` inequality testing
    (`#280 <https://github.com/levitsky/pyteomics/pull/280>`_ by Jeroen Van Goey).
+ - Support mzTab custom keys with an index
+   (`#296 <https://github.com/levitsky/pyteomics/pull/296>`_ by Jeroen Van Goey).
 
 
 5.0.2
