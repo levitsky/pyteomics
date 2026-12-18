@@ -351,20 +351,15 @@ class _MzTabParserBase(object):
     def _collapse_collections(self, entities):
         gathered = Group()
         for key, props in entities.items():
-            if '[' in key:
-                k, ix = key.split('[', 1)
-                if '[' in ix:
-                    # If we have multiple [ in a key, we are dealing with a path
-                    path = extract_path(key)
-                    for k, ix in path[:-1]:
-                        store = gathered[k]
-                        store = store[int(ix)]
-                    k, ix = path[-1]
-                    store[k][int(ix)] = props
-
-                else:
-                    ix = int(ix[:-1])
-                    gathered[k][ix] = props
+            # A key such as `ms_run[1]` or `assay[1]_sample_ref[2]` is a path into nested collections.
+            # Anything else, such as the custom column `opt_assay[1]_score`, is kept whole.
+            if PATH_PARSER_FULL.match(key):
+                path = extract_path(key)
+                store = gathered
+                for k, ix in path[:-1]:
+                    store = store[k][ix]
+                k, ix = path[-1]
+                store[k][ix] = props
             else:
                 gathered[key] = props
         return gathered
@@ -493,6 +488,7 @@ DICT_FORMAT = 'dict'
 RAW_FORMAT = 'raw'
 
 PATH_PARSER = re.compile(r"([^\[]+)\[(\d+)\]_?")
+PATH_PARSER_FULL = re.compile(r"^(?:[^\[\]_][^\[\]]*\[\d+\]_?)*[^\[\]_][^\[\]]*\[\d+\]$")
 
 
 def extract_path(path):
