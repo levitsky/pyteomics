@@ -1,4 +1,4 @@
-5.1a22
+5.1a23
 ------
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -73,6 +73,8 @@
    (`#284 <https://github.com/levitsky/pyteomics/pull/284>`_ by Jeroen Van Goey).
  - Return :py:const:`None` from :py:func:`mgf.get_spectrum` for a missing title, as documented
    (`#306 <https://github.com/levitsky/pyteomics/pull/306>`_ by Jeroen Van Goey).
+ - Fix ZeroDivisionError in fdr() with correction=2 and no decoys
+   (`#247 <https://github.com/levitsky/pyteomics/pull/247>`_ by Bharat Kaurav and Lev Levitsky).
 
 
 5.0.2
