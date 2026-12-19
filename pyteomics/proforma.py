@@ -1958,6 +1958,9 @@ class ModificationRule(object):
 
         self.targets = validated_targets
 
+    def copy(self) -> "ModificationRule":
+        return self.__class__(self.modification_tag.copy(), list(self.targets))
+
     def __eq__(self, other):
         if other is None:
             return False
@@ -4805,7 +4808,9 @@ class ProForma(object):
             "fixed_modifications",
             "isotopes",
         ]:
-            properties[k] = [v.copy() for v in properties[k]]
+            if properties[k] is not None:  # a slice has None for the termini it cut off
+                properties[k] = [v.copy() for v in properties[k]]
+        properties['intervals'] = [iv.copy() for iv in (properties.get('intervals') or [])]
         properties['names'] = properties['names'].copy()
         return self.__class__(sequence, properties)
 
