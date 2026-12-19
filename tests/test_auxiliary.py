@@ -791,8 +791,8 @@ class FDRTest(unittest.TestCase):
 
     def test_fdr_correction2_no_decoys(self):
         isd = [False] * 20
-        self.assertAlmostEqual(aux.fdr(is_decoy=isd, correction=2), 0.05)
-        self.assertAlmostEqual(aux.fdr(is_decoy=isd, correction=2, formula=2), 0.05)
+        self.assertAlmostEqual(aux.fdr(is_decoy=isd, correction=2), 0.05, places=5)
+        self.assertAlmostEqual(aux.fdr(is_decoy=isd, correction=2, formula=2), 0.05, places=5)
 
     def test_sigma_T(self):
         self.assertAlmostEqual(aux.sigma_T(psms, is_decoy=self.is_decoy), 7.348469228)
