@@ -1,4 +1,4 @@
-5.1a20
+5.1a21
 ------
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -69,6 +69,8 @@
    (`#296 <https://github.com/levitsky/pyteomics/pull/296>`_ by Jeroen Van Goey).
  - Ensure :py:meth:`ProForma.copy` preserves fixed modifications, sliced termini and intervals
    (`#266 <https://github.com/levitsky/pyteomics/pull/266>`_ by Jeroen Van Goey).
+ - Fix MS1/MS2 parser skipping the last spectrum if it only has one peak
+   (`#284 <https://github.com/levitsky/pyteomics/pull/284>`_ by Jeroen Van Goey).
 
 
 5.0.2
