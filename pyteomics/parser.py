@@ -579,11 +579,13 @@ def to_proforma(sequence, **kwargs):
     nterm = cterm = None
     pro_sequence = []
     if isinstance(sequence[0], str):  # regular parsed sequence
-        if is_term_group(sequence[0]) and sequence[0] != std_nterm:
-            nterm = get_tag(sequence[0])
+        if is_term_group(sequence[0]):
+            if sequence[0] != std_nterm:
+                nterm = get_tag(sequence[0])
             i = 1
-        if is_term_group(sequence[-1]) and sequence[-1] != std_cterm:
-            cterm = get_tag(sequence[-1])
+        if is_term_group(sequence[-1]):
+            if sequence[-1] != std_cterm:
+                cterm = get_tag(sequence[-1])
             j -= 1
         for label in sequence[i:j]:
             if len(label) == 1:
@@ -592,20 +594,18 @@ def to_proforma(sequence, **kwargs):
                 mod, aa = _split_label(label)
                 pro_sequence.append((aa, get_tag(mod)))
     else:  # split sequence
-        if is_term_group(sequence[0][0]) and sequence[0][0] != std_nterm:
-            nterm = get_tag(sequence[0][0])
-        if is_term_group(sequence[-1][-1]) and sequence[-1][-1] != std_cterm:
-            cterm = get_tag(sequence[-1][-1])
-        if len(sequence) == 1:
-            pro_sequence = [(sequence[0][-2] if cterm else sequence[0][-1], get_tag(sequence[0][1]) if len(sequence[0]) == 4 else None)]
-        else:
-            pro_sequence.append((sequence[0][-1], get_tag(sequence[0][-2]) if len(sequence[0]) == 3 else None))
-            for group in sequence[1:-1]:
-                pro_sequence.append((group[-1], get_tag(group[0]) if len(group) == 2 else None))
-            if len(sequence[-1]) == 1 or (len(sequence[-1]) == 2 and cterm):
-                pro_sequence.append((sequence[-1][0], None))
-            else:
-                pro_sequence.append((sequence[-1][1], get_tag(sequence[-1][0])))
+        for k, group in enumerate(sequence):
+            group = list(group)
+            # the first and last groups may have a terminal group, standard or not
+            if k == 0 and len(group) > 1 and is_term_group(group[0]):
+                t = group.pop(0)
+                if t != std_nterm:
+                    nterm = get_tag(t)
+            if k == len(sequence) - 1 and len(group) > 1 and is_term_group(group[-1]):
+                t = group.pop()
+                if t != std_cterm:
+                    cterm = get_tag(t)
+            pro_sequence.append((group[-1], get_tag(group[0]) if len(group) == 2 else None))
 
     return proforma.to_proforma(pro_sequence, n_term=nterm, c_term=cterm)
 
