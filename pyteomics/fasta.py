@@ -964,14 +964,14 @@ def decoy_db(source=None, mode='reverse', prefix=DECOY_PREFIX, decoy_only=False,
     # store the initial position
     pos = source.tell()
     if not decoy_only:
-        with read(source, ignore_comments, parser) as f:
+        with read(source, ignore_comments=ignore_comments, parser=parser) as f:
             for x in f:
                 yield x
         # return to the initial position in the source file to read again
         source.seek(pos)
 
     parser = parser or (lambda x: x)
-    with read(source, ignore_comments) as f:
+    with read(source, ignore_comments=ignore_comments) as f:
         for descr, seq in f:
             yield Protein(parser(prefix + descr), decoy_sequence(seq, mode, **kwargs))
 
