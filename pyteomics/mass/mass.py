@@ -774,8 +774,14 @@ def most_probable_isotopic_composition(*args, **kwargs):
     for element_name in composition:
         if not elements_with_isotopes or (element_name in elements_with_isotopes):
             # Take the two most abundant isotopes.
-            first_iso, second_iso = sorted([(i[0], i[1][1]) for i in mass_data[element_name].items() if i[0]],
+            isotopes = sorted([(i[0], i[1][1]) for i in mass_data[element_name].items() if i[0]],
                 key=lambda x: -x[1])[:2]
+            if len(isotopes) < 2:
+                # a single isotope, as for the protons of a charged composition, takes every atom
+                (only_iso, _), = isotopes
+                isotopic_composition[_make_isotope_string(element_name, only_iso)] = composition[element_name]
+                continue
+            first_iso, second_iso = isotopes
 
             # The number of the second isotopes is the mode of the binomial
             # distribution over the two isotopes.

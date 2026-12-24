@@ -334,6 +334,13 @@ class MassTest(unittest.TestCase):
             mass.most_probable_isotopic_composition(formula='A20F10', elements_with_isotopes=['F'], mass_data=self.mass_data),
             (mass.Composition({'A': 20, 'F[6]': 7, 'F[7]': 3}, mass_data=self.mass_data), (0.3)**3 * (0.7)**7 * 120))
 
+    def test_most_probable_isotopic_composition_with_charge(self):
+        neutral, neutral_abundance = mass.most_probable_isotopic_composition(sequence='PEPTIDE')
+        comp, abundance = mass.most_probable_isotopic_composition(sequence='PEPTIDE', charge=2)
+        self.assertEqual(comp['H+[1]'], 2)
+        self.assertEqual(comp - {'H+[1]': 2}, neutral)
+        self.assertAlmostEqual(abundance, neutral_abundance)
+
     def test_most_probable_isotopic_composition_is_mode(self):
         # 47 * 0.0107 rounds to one 13C, but no 13C is about twice as likely
         comp, abundance = mass.most_probable_isotopic_composition(formula='C47')
