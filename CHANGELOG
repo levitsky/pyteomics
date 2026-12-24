@@ -1,4 +1,4 @@
-5.1a26
+5.1a27
 ------
 
  - Preserve equals signs in MGF header values during reading and writing
@@ -81,6 +81,8 @@
    (`#260 <https://github.com/levitsky/pyteomics/pull/260>`_ by Jeroen Van Goey).
  - Fix :py:meth:`ProForma.mz` for negative charges without specified charged adduct
    (`#254 <https://github.com/levitsky/pyteomics/pull/254>`_ by Jeroen Van Goey).
+ - Explicitly include electrons in charged compositions during mass calculation
+   (`#256 <https://github.com/levitsky/pyteomics/pull/256>`_ by Jeroen Van Goey).
 
 
 5.0.2
