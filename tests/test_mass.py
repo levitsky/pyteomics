@@ -153,6 +153,12 @@ class MassTest(unittest.TestCase):
             mass.Composition(sequence='XXY', aa_comp=self.aa_comp) + mass.Composition(sequence='YZZ', aa_comp=self.aa_comp),
             {atom: 2 for atom in 'ABCDE'})
 
+    def test_Composition_ne_ignores_zero_counts(self):
+        comp = mass.Composition(formula='H2')
+        self.assertTrue(comp == {'H': 2, 'C': 0})
+        self.assertFalse(comp != {'H': 2, 'C': 0})
+        self.assertTrue(comp != {'H': 1})
+
     def test_Composition_sub(self):
         # Test subtraction of Composition objects
         self.assertEqual({} - mass.Composition(sequence='XYZ', aa_comp=self.aa_comp),
@@ -206,6 +212,26 @@ class MassTest(unittest.TestCase):
         self.assertEqual(mass.Composition('aXbYZ', aa_comp=ac), {'A': 2, 'B': 2, 'C': 1, 'D': 1, 'E': 1})
         self.assertEqual(mass.Composition('AB2C3', mass_data=self.mass_data), {'A': 1, 'B': 2, 'C': 3})
 
+    def test_fragment_mass_from_composition(self):
+        # Neutral diglycine. A b ion loses H2O, a y ion retains it.
+        counts = {'C': 4, 'H': 8, 'N': 2, 'O': 3}
+        composition = mass.Composition(counts)
+        neutral = sum(count * mass.nist_mass[atom][0][0] for atom, count in counts.items())
+        water = 2 * self.mass_H + self.mass_O
+        proton = mass.nist_mass['H+'][0][0]
+        for options, loss in [({}, 0), ({'ion_type': 'b'}, water),
+                              ({'ion_type': 'y'}, 0),
+                              ({'ion_type': 'custom', 'ion_comp': {'custom': {'O': -1}}}, self.mass_O)]:
+            for charge in (1, 2):
+                expected = (neutral - loss + charge * proton) / charge
+                with self.subTest(options=options, charge=charge, source='formula'):
+                    self.assertAlmostEqual(mass.calculate_mass(formula='C4H8N2O3', charge=charge, **options), expected)
+                with self.subTest(options=options, charge=charge, source='composition'):
+                    self.assertAlmostEqual(mass.calculate_mass(composition=composition, charge=charge, **options), expected)
+                with self.subTest(options=options, charge=charge, source='method'):
+                    self.assertAlmostEqual(composition.mass(charge=charge, **options), expected)
+        self.assertEqual(dict(composition), counts)
+
     def test_calculate_mass(self):
         # Calculate mass by a formula.
         self.assertEqual(
@@ -235,7 +261,8 @@ class MassTest(unittest.TestCase):
             sum(self.mass_data[atom][isotope][0] * self.mass_data[atom][isotope][1]
                 for atom in 'ABCDE'for isotope in self.mass_data[atom] if isotope != 0))
 
-        # Calculate m/z of an ion.
+        # Calculate m/z of an ion. A carrier given as a formula has lost an electron per charge.
+        electron = mass.nist_mass['e-'][0][0]
         for charge in [1, 2, 3]:
             self.assertEqual(
                 mass.calculate_mass(formula='ABCDE', ion_type='M', charge=charge, mass_data=self.mass_data),
@@ -244,13 +271,13 @@ class MassTest(unittest.TestCase):
             self.assertEqual(
                 mass.calculate_mass(formula='ABCDE', ion_type='M', charge=charge * 2, charge_carrier='AB+2', mass_data=self.mass_data),
                 (mass.calculate_mass(formula='ABCDE', mass_data=self.mass_data) + charge * (
-                    self.mass_data['A'][0][0] + self.mass_data['B'][0][0])) / charge / 2)
+                    self.mass_data['A'][0][0] + self.mass_data['B'][0][0] - 2 * electron)) / charge / 2)
 
             self.assertEqual(
                 mass.calculate_mass(formula='ABCDE', ion_type='M', charge=charge * 2, charge_carrier={'A': 1, 'B': 1},
                     carrier_charge=2, mass_data=self.mass_data),
                 (mass.calculate_mass(formula='ABCDE', mass_data=self.mass_data) + charge * (
-                    self.mass_data['A'][0][0] + self.mass_data['B'][0][0])) / charge / 2)
+                    self.mass_data['A'][0][0] + self.mass_data['B'][0][0] - 2 * electron)) / charge / 2)
 
             self.assertEqual(
                 mass.calculate_mass(formula='ABCDE', ion_type='M', charge=charge, mass_data=self.mass_data),
@@ -258,7 +285,8 @@ class MassTest(unittest.TestCase):
 
             self.assertAlmostEqual(
                 mass.calculate_mass(composition={'A': 1, 'B': 1, 'C': 1, 'D': 1, 'E': 1}, charge=charge, charge_carrier='BC+', mass_data=self.mass_data),
-                mass.calculate_mass(composition={'A': 1, 'B': 1 + charge, 'C': 1 + charge, 'D': 1, 'E': 1}, mass_data=self.mass_data) / charge)
+                (mass.calculate_mass(composition={'A': 1, 'B': 1 + charge, 'C': 1 + charge, 'D': 1, 'E': 1},
+                                     mass_data=self.mass_data) - charge * electron) / charge)
 
             self.assertRaises(auxiliary.PyteomicsError, mass.calculate_mass, **{'formula': 'ABCDEH+%d' % charge,
                    'ion_type': 'M', 'charge': charge, 'mass_data': self.mass_data})
@@ -272,6 +300,15 @@ class MassTest(unittest.TestCase):
                 mass.calculate_mass(sequence=pep, aa_comp=self.aa_comp, mass_data=self.mass_data, ion_comp=self.ion_comp),
                 mass.calculate_mass(parsed_sequence=parser.parse(pep, labels=['X', 'Y', 'Z'], show_unmodified_termini=True),
                     aa_comp=self.aa_comp, mass_data=self.mass_data, ion_comp=self.ion_comp))
+
+    def test_charge_carrier_given_as_formula_is_an_ion(self):
+        default = mass.calculate_mass(sequence='PEPTIDE', charge=2)
+        self.assertAlmostEqual(mass.calculate_mass(sequence='PEPTIDE', charge=2, charge_carrier='H+'), default, 6)
+        self.assertAlmostEqual(mass.calculate_mass(sequence='PEPTIDE', charge=2, charge_carrier={'H': 1},
+                                                   carrier_charge=1), default, 6)
+        self.assertAlmostEqual(mass.calculate_mass(sequence='PEPTIDE', charge=2, charge_carrier={'H+': 1}), default, 6)
+        self.assertAlmostEqual(mass.calculate_mass(sequence='PEPTIDE', charge=-2, charge_carrier='H-1-'),
+                               mass.calculate_mass(sequence='PEPTIDE', charge=-2), 6)
 
     def test_calculate_proforma_mass(self):
         seq_modX = 'PEPTIcamCIDE'
@@ -304,6 +341,27 @@ class MassTest(unittest.TestCase):
         self.assertEqual(comp - {'H+[1]': 2}, neutral)
         self.assertAlmostEqual(abundance, neutral_abundance)
 
+    def test_most_probable_isotopic_composition_is_mode(self):
+        # 47 * 0.0107 rounds to one 13C, but no 13C is about twice as likely
+        comp, abundance = mass.most_probable_isotopic_composition(formula='C47')
+        self.assertEqual(comp, mass.Composition({'C[12]': 47}))
+        self.assertAlmostEqual(abundance, mass.nist_mass['C'][12][1] ** 47)
+        for n in range(1, 300):
+            comp, abundance = mass.most_probable_isotopic_composition(formula='C{}'.format(n))
+            k = comp['C[13]']
+            for other in (k - 1, k + 1):
+                if 0 <= other <= n:
+                    self.assertGreaterEqual(abundance, mass.isotopic_composition_abundance(
+                        composition={'C[12]': n - other, 'C[13]': other}))
+
+    def test_most_probable_isotopic_composition_labeled_input(self):
+        expected = mass.most_probable_isotopic_composition(formula='F10', mass_data=self.mass_data)
+        self.assertEqual(
+            mass.most_probable_isotopic_composition(formula='F[6]3F7', mass_data=self.mass_data), expected)
+        self.assertEqual(
+            mass.most_probable_isotopic_composition(composition={'F[6]': 3, 'F[7]': 7}, mass_data=self.mass_data),
+            expected)
+
     def test_isotopic_composition_abundance(self):
         for peplen in range(1, 10):
             self.assertAlmostEqual(
@@ -317,6 +375,12 @@ class MassTest(unittest.TestCase):
             self.assertAlmostEqual(
                 mass.isotopic_composition_abundance(formula='A[1]F[6]' * peplen, mass_data=self.mass_data),
                 (self.mass_data['A'][1][1] * self.mass_data['F'][6][1]) ** peplen)
+
+    def test_isotopologues_apply_ion_type_once(self):
+        compositions = list(mass.isotopologues(sequence='G', ion_type='b', elements_with_isotopes={'S'}))
+        self.assertEqual(compositions, [mass.Composition(sequence='G', ion_type='b')])
+        compositions = list(mass.isotopologues(sequence='G', charge=1, elements_with_isotopes={'S'}))
+        self.assertEqual(compositions, [mass.Composition(sequence='G', charge=1)])
 
     def test_ion_complementarity(self):
         for pair in [('a+1', 'x+1'), ('b', 'y'), ('c', 'z')]:

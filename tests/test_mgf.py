@@ -113,6 +113,18 @@ class MGFTest(unittest.TestCase):
                     else:
                         self.assertEqual(spec_data[key], spec_read[key])
 
+    def test_write_selects_fragment_annotation(self):
+        spectrum = {'params': {'title': 'sample', 'pepmass': 500},
+                    'm/z array': [100., 200.], 'intensity array': [10., 20.],
+                    'charge array': np.array([1, 2]), 'ion array': np.array(['b2+1', 'y3+2'])}
+        for write_ions, expected in [(True, ['b2+1', 'y3+2']), (False, ['1', '2'])]:
+            for use_numpy in (None, True, False):
+                with self.subTest(write_ions=write_ions, use_numpy=use_numpy):
+                    output = StringIO()
+                    mgf.write([spectrum], output, write_ions=write_ions, use_numpy=use_numpy)
+                    peaks = [line.split() for line in output.getvalue().splitlines() if line[:1].isdigit()]
+                    self.assertEqual([peak[2] for peak in peaks], expected)
+
     def test_read_array_conversion(self):
         with mgf.read(self.path, convert_arrays=0) as reader:
             self.assertEqual(data.mgf_spectra_lists, list(reader))
@@ -127,6 +139,27 @@ class MGFTest(unittest.TestCase):
 
     def test_header(self):
         self.assertEqual(self.header, self.header2)
+
+    def test_header_with_equals_in_value(self):
+        header = 'COM=Fraction=2\nMASS=Monoisotopic'
+        text = header + '\nBEGIN IONS\nTITLE=sample\nPEPMASS=500\n100 10\nEND IONS\n'
+        expected = {'com': 'Fraction=2', 'mass': 'Monoisotopic'}
+        with self.subTest(reader='read_header'):
+            self.assertEqual(mgf.read_header(StringIO(text)), expected)
+        for cls, source in [(mgf.MGF, StringIO(text)), (mgf.IndexedMGF, BytesIO(text.encode()))]:
+            with self.subTest(reader=cls.__name__), cls(source) as reader:
+                self.assertEqual(reader.header, expected)
+                self.assertEqual(next(reader)['params']['com'], 'Fraction=2')
+
+    def test_write_header_with_equals_in_value(self):
+        line = 'COM=Fraction=2'
+        spectrum = {'params': {'com': 'Fraction=2', 'title': 'sample', 'pepmass': 500},
+                    'm/z array': [100.0], 'intensity array': [10.0]}
+        for header in (line, [line]):
+            with self.subTest(header=header):
+                output = StringIO()
+                mgf.write([spectrum], output, header=header)
+                self.assertEqual(output.getvalue().splitlines().count(line), 1)
 
     def test_readwrite_ns(self):
         self.assertEqual(self.ns, len(self.spectra2))
@@ -193,6 +226,9 @@ class MGFTest(unittest.TestCase):
             self.assertEqual(data.mgf_spectra_long[1], f.get_spectrum(key))
             f.close()
         self.assertEqual(data.mgf_spectra_long[1], mgf.get_spectrum(self.path, key))
+
+    def test_get_spectrum_missing_title(self):
+        self.assertIsNone(mgf.get_spectrum(BytesIO(b'BEGIN IONS\nTITLE=a\n100 1\nEND IONS\n'), 'zz'))
 
     def test_key_access_ions(self):
         with mgf.IndexedMGF(self.path_annotated, read_ions=True) as f:

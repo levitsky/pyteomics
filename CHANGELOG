@@ -1,6 +1,8 @@
-5.1a2
------
+5.1a28
+------
 
+ - Preserve equals signs in MGF header values during reading and writing
+   (`#250 <https://github.com/levitsky/pyteomics/pull/250>`_ by Ricardo Pinho).
  - Fix :py:mod:`ms1` and :py:mod:`ms2` to ensure array alignment (`#228 <https://github.com/levitsky/pyteomics/pull/228>`_ by KBS).
  - Add support for Path-like arguments for all parsers and other small fixes (`234 <https://github.com/levitsky/pyteomics/pull/234>`_ by Chris Arthur).
  - Speed up :py:func:`parser.coverage_mask` (`#229 <https://github.com/levitsky/pyteomics/pull/229>`_ by Bharat Kaurav).
@@ -14,18 +16,75 @@
  - Speed up sequence parsing (`#230 <https://github.com/levitsky/pyteomics/pull/230>`_ by Bharat Kaurav).
  - Docstring fixes (`#237 <https://github.com/levitsky/pyteomics/pull/237>`_ by Dylan Pulver).
  - Rename the parameter in :py:meth:`MzMLb.get_by_id` to `elem_id`.
+ - Reuse log-factorials for finite-sample q-value correction
+   (`#243 <https://github.com/levitsky/pyteomics/pull/243>`_ by Ricardo Pinho and Lev Levitsky).
  - Remove duplicate terminal peptides from the output of :py:func:`parser.xcleave` and :py:func:`parser.icleave`
    (`#244 <https://github.com/levitsky/pyteomics/pull/244>`_ by Sriz Debnath).
  - Fix a bug affecting the correctness of :py:func:`auxiliary.filter` and its format-specific variants with `full_output=False`
    (`#242 <https://github.com/levitsky/pyteomics/pull/242>`_ by Ricardo Pinho and Lev Levitsky).
  - Write RTINSECONDS ranges in :py:func:`mgf.write` (`#238 <https://github.com/levitsky/pyteomics/pull/238>`_ by Ricardo Pinho).
+ - Honor the selected fragment annotation in :py:func:`mgf.write` when spectra contain both ion and charge arrays.
  - Fix default legend formatting in :py:func:`pylab_aux.scatter_trend`.
  - Add ``xscale`` and ``yscale`` parameters to :py:func:`pylab_aux.scatter_trend`,
    applying the corresponding transformations before the regression and plotting
    with the given axis scaling.
  - Fix :py:class:`MzMLb` membership tests (`#240 <https://github.com/levitsky/pyteomics/pull/240>`_ by Ricardo Pinho).
+ - Apply fragment ion compositions in :py:meth:`Composition.mass` and :py:func:`mass.calculate_mass` for composition inputs
+   (`#252 <https://github.com/levitsky/pyteomics/pull/252>`_ by Ricardo Pinho).
  - Use the supplied charge state in :py:meth:`ProForma.composition` (`#241 <https://github.com/levitsky/pyteomics/pull/241>`_ by Ricardo Pinho).
  - Apply ProForma fixed terminal modifications only at the specified terminus (`#239 <https://github.com/levitsky/pyteomics/pull/239>`_ by Ricardo Pinho).
+ - Fix ProForma adduct parsing after C-terminal or interval modifications
+   (`#268 <https://github.com/levitsky/pyteomics/pull/268>`_ by Jeroen Van Goey).
+ - Respect fixed intercept `b` in :py:func:`auxiliary.linear_regression` when `a` is not given
+   (`#248 <https://github.com/levitsky/pyteomics/pull/248>`_ by Bharat Kaurav).
+ - Read cvParams with terms missing from the loaded controlled vocabulary
+   (`#292 <https://github.com/levitsky/pyteomics/pull/292>`_ by Jeroen Van Goey).
+ - Fix indexed text parser behavior for single-record files
+   (`#274 <https://github.com/levitsky/pyteomics/pull/274>`_ by Jeroen Van Goey).
+ - Fix :py:func:`most_probable_isotopic_composition` to return more correct counts and work with existing isotopes in input
+   (`#249 <https://github.com/levitsky/pyteomics/pull/249>`_ by Chen-Yang Su and Lev Levitsky).
+ - Speed up item lookup in XML files by using `lxml` recovery mode
+   (`#311 <https://github.com/levitsky/pyteomics/pull/311>`_ by Jonas Scheid).
+ - Accept NumPy scalars in indexing parsers as index and time keys
+   (`#294 <https://github.com/levitsky/pyteomics/pull/294>`_ by Jeroen Van Goey).
+ - Keep interval modifications when slicing a ProForma sequence
+   (`#262 <https://github.com/levitsky/pyteomics/pull/262>`_ by Jeroen Van Goey).
+ - Fix parsing of nested ProForma tags
+   (`#270 <https://github.com/levitsky/pyteomics/pull/270>`_ by Jeroen Van Goey).
+ - Keep the order of unlocalised and labile modifications when writing ProForma
+   (`#264 <https://github.com/levitsky/pyteomics/pull/264>`_ by Jeroen Van Goey).
+ - Keep trailing zeros of whole numbers when formatting ProForma mass shifts
+   (`#258 <https://github.com/levitsky/pyteomics/pull/258>`_ by Jeroen Van Goey).
+ - Compute the composition of ProForma sequences with lowercase residues
+   (`#272 <https://github.com/levitsky/pyteomics/pull/272>`_ by Jeroen Van Goey).
+ - Keep empty cells at the end of mzTab lines
+   (`#298 <https://github.com/levitsky/pyteomics/pull/298>`_ by Jeroen Van Goey).
+ - Add :py:meth:`ProForma.is_equivalent` and :py:func:`proforma.modifications_equivalent` to compare
+   modifications by composition, including Unimod accessions, modification names, formulas and
+   stacked tags. To match bare mass shifts to named modifications or formulas by mass, pass
+   ``allow_mass_shifts=True`` (`#310 <https://github.com/levitsky/pyteomics/pull/310>`_ by Jeroen Van Goey).
+ - Respect `write_ions` and `write_charges` with NumPy MGF writer
+   (`#251 <https://github.com/levitsky/pyteomics/pull/251>`_ by Ricardo Pinho).
+ - Fix :py:class:`BasicComposition` inequality testing
+   (`#280 <https://github.com/levitsky/pyteomics/pull/280>`_ by Jeroen Van Goey).
+ - Support mzTab custom keys with an index
+   (`#296 <https://github.com/levitsky/pyteomics/pull/296>`_ by Jeroen Van Goey).
+ - Ensure :py:meth:`ProForma.copy` preserves fixed modifications, sliced termini and intervals
+   (`#266 <https://github.com/levitsky/pyteomics/pull/266>`_ by Jeroen Van Goey).
+ - Fix MS1/MS2 parser skipping the last spectrum if it only has one peak
+   (`#284 <https://github.com/levitsky/pyteomics/pull/284>`_ by Jeroen Van Goey).
+ - Return :py:const:`None` from :py:func:`mgf.get_spectrum` for a missing title, as documented
+   (`#306 <https://github.com/levitsky/pyteomics/pull/306>`_ by Jeroen Van Goey).
+ - Fix ZeroDivisionError in fdr() with correction=2 and no decoys
+   (`#247 <https://github.com/levitsky/pyteomics/pull/247>`_ by Bharat Kaurav and Lev Levitsky).
+ - Keep the charge of ProForma charge states with adducts on a round trip
+   (`#260 <https://github.com/levitsky/pyteomics/pull/260>`_ by Jeroen Van Goey).
+ - Fix :py:meth:`ProForma.mz` for negative charges without specified charged adduct
+   (`#254 <https://github.com/levitsky/pyteomics/pull/254>`_ by Jeroen Van Goey).
+ - Explicitly include electrons in charged compositions during mass calculation
+   (`#256 <https://github.com/levitsky/pyteomics/pull/256>`_ by Jeroen Van Goey).
+ - Apply the ion type and charge once in isotopologues
+   (`#276 <https://github.com/levitsky/pyteomics/pull/276>`_ by Jeroen Van Goey).
 
 
 5.0.2

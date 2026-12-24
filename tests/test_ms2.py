@@ -117,6 +117,11 @@ class MS2Test(unittest.TestCase):
                     np.testing.assert_array_equal(spectrum['intensity array'], [1., np.nan, 3.])
                     self.assertEqual(spectrum['charge array'].tolist(), [None, None, None])
 
+    def test_last_spectrum_with_one_peak(self):
+        from io import StringIO
+        spectra = list(MS2(StringIO('S\t1\t1\t500\n100 1\nS\t2\t2\t600\n200 2\n')))
+        self.assertEqual([s['params']['scan'] for s in spectra], [('1', '1'), ('2', '2')])
+
     def test_peak_lines_without_resolution(self):
         text = 'H\tExtractor\tnone\nS\t1\t1\t500\n100 1 1 17500\n200 3 2\n'
         with tempfile.NamedTemporaryFile('w', suffix='.ms2') as f:

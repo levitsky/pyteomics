@@ -55,6 +55,14 @@ class QvalueTest(unittest.TestCase):
         self.assertTrue(np.allclose(q['is decoy'], 0))
         self.assertTrue(np.allclose(q['score'], np.arange(26)))
 
+    def test_qvalues_finite_sample_correction(self):
+        psms = np.array([(1, False), (2, False), (3, True), (4, False)],
+                        dtype=[('xcorr', 'f8'), ('decoy', '?')])
+        q = aux.qvalues(psms, key='xcorr', is_decoy='decoy',
+                        correction=2, remove_decoy=True)
+        # Truncated negative binomial means at the reported thresholds.
+        np.testing.assert_allclose(q['q'], [2 / 7, 2 / 7, 16 / 39], rtol=1e-14, atol=0)
+
     def test_qvalues_pep(self):
         q = aux.qvalues(self.psms, pep=self.pep)
         self._run_check_pep(q)
@@ -956,6 +964,11 @@ class FDRTest(unittest.TestCase):
         pep = [self.pep((s, l, p)) for s, l, p in psms]
         self._run_check(psms, is_decoy=isd, pep=pep)
 
+    def test_fdr_correction2_no_decoys(self):
+        isd = [False] * 20
+        self.assertAlmostEqual(aux.fdr(is_decoy=isd, correction=2), 0.05, places=5)
+        self.assertAlmostEqual(aux.fdr(is_decoy=isd, correction=2, formula=2), 0.05, places=5)
+
     def test_sigma_T(self):
         self.assertAlmostEqual(aux.sigma_T(psms, is_decoy=self.is_decoy), 7.348469228)
 
@@ -989,6 +1002,11 @@ class RegressionTest(unittest.TestCase):
     def test_linear_regression_simple_perpendicular(self):
         result = aux.linear_regression_perpendicular(self.x, self.y)
         self._test_linreg(result)
+
+    def test_linear_regression_fixed_b(self):
+        a, b, r, stderr = aux.linear_regression([1, 2, 3, 4], [3, 5, 7, 9.5], b=0.0)
+        self.assertAlmostEqual(a, 2.4)
+        self.assertEqual(b, 0.0)
 
     def test_linear_regression_no_y_list(self):
         x = list(zip(self.x, self.y))

@@ -277,6 +277,7 @@ class TagBase(object):
             TagTypeEnum.psimod,
             TagTypeEnum.custom,
             TagTypeEnum.resid,
+            TagTypeEnum.xlmod,
         )
 
     def find_modification(self) -> Optional["TagBase"]:
@@ -1190,10 +1191,11 @@ class MassModification(TagBase):
         return self.__class__(self.value, [e.copy() for e in self.extra], self.group_id)
 
     def _format_main(self):
-        if self.value >= 0:
-            return ('+{0:0.{1}f}'.format(self.value, self._significant_figures)).rstrip('0').rstrip('.')
-        else:
-            return ('{0:0.{1}f}'.format(self.value, self._significant_figures)).rstrip('0').rstrip('.')
+        # adding 0.0 turns -0.0 into 0.0; only trailing zeros after a decimal point may be stripped
+        text = '{0:+.{1}f}'.format(self.value + 0.0, self._significant_figures)
+        if '.' in text:
+            text = text.rstrip('0').rstrip('.')
+        return text
 
     @property
     def provider(self):
@@ -1494,6 +1496,7 @@ class CustomModification(ModificationBase):
 
     prefix_name = 'Custom'
     short_prefix = 'C'
+    _tag_type = TagTypeEnum.custom
 
     @classmethod
     def register(cls, name, state: Dict[str, Any], **kwargs):
@@ -1955,6 +1958,9 @@ class ModificationRule(object):
 
         self.targets = validated_targets
 
+    def copy(self) -> "ModificationRule":
+        return self.__class__(self.modification_tag.copy(), list(self.targets))
+
     def __eq__(self, other):
         if other is None:
             return False
@@ -2151,16 +2157,13 @@ class TaggedInterval(object):
         if not valid:
             return None
         new = self.copy()
-        if start is not None:
-            diff = self.start - start
-            if diff < 0:
-                diff = 0
-            new.start = diff
-        if end is not None:
-            width = min(new.end, end) - self.start
-        else:
-            width = self.end - max(start, self.start)
-        new.end = new.start + width
+        start = 0 if start is None else start
+        end = self.end if end is None else end
+        # the part of the interval inside [start, end), in the coordinates of the slice
+        new.start = max(self.start, start) - start
+        new.end = min(self.end, end) - start
+        if new.end <= new.start:  # nothing of the interval is left, as in an empty slice
+            return None
         return new
 
 
@@ -2171,7 +2174,7 @@ class Adduct(NamedTuple):
 
     def __str__(self):
         base = f"{self.name}:z{'+' if self.charge > 0 else ''}{self.charge}"
-        if self.count > 1:
+        if self.count != 1:
             return base + f"^{self.count}"
         return base
 
@@ -2218,10 +2221,9 @@ class ChargeState:
 
     def __init__(self, charge: int, adducts=None):
         if adducts is None:
-            if charge > 0:
+            if charge:
+                # protons gained or, for a negative charge, lost, as in mass.calculate_mass
                 adducts = [Adduct("H", 1, charge)]
-            elif charge < 0:
-                adducts = [Adduct("e-", -1, charge)]
             else:
                 adducts = []
         self.charge = int(charge)
@@ -2329,14 +2331,18 @@ class ChargeState:
         return comp
 
     def format_local(self, local_charge_to_remove: int=0):
+        charge = self.charge - local_charge_to_remove
         if self.adducts and (len(self.adducts) > 1 or self.adducts[0].name != "H"):
             tokens = []
+            if sum(a.charge * a.count for a in self.adducts) != charge:
+                # the adducts do not account for the whole charge, so it is written out
+                tokens.append(f"{charge:d}")
             tokens.append("[")
             tokens.append(",".join((map(str, self.adducts))))
             tokens.append("]")
             return "".join(tokens)
         else:
-            return f"{self.charge - local_charge_to_remove:d}"
+            return f"{charge:d}"
 
     def __str__(self):
         return self.format_local()
@@ -2460,7 +2466,7 @@ class AdductParser(StringParser):
     '''
     token_pattern = re.compile(r'(?P<number>[+-]?\d*)(?P<adduct>[A-Za-z]+)(?P<charge>\d*[+-])')
     token_pattern2 = re.compile(
-        r"(?P<adduct>[0-9A-Za-z\[\]]+):[zZ](?P<charge>(-|\+)\d+)(?:\^(?P<number>\d+))?"
+        r"(?P<adduct>[0-9A-Za-z\[\]]+):[zZ](?P<charge>(-|\+)\d+)(?:\^(?P<number>-?\d+))?"
     )
 
     def parse_form1(self, token: str) -> Optional[Tuple[str, int, int]]:
@@ -2862,6 +2868,11 @@ class Parser:
                 self.state,
             )
 
+    def init_charge_state(self):
+        self.state = CHARGE_START
+        self.charge_buffer = NumberParser()
+        self.adduct_buffer = AdductParser()
+
     def handle_seq(self, c: str):
         state = self.state
         if state == INTERVAL_INIT:
@@ -2917,9 +2928,7 @@ class Parser:
             self.index += 1
             self.depth = 1
         elif c == '/':
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
-            self.adduct_buffer = AdductParser()
+            self.init_charge_state()
         elif c == '+':
             if self.current_interval is not None:
                 raise ProFormaError(
@@ -3006,6 +3015,7 @@ class Parser:
     def handle_post_interval_tag(self, c: str):
         if c == "[":
             self.state = INTERVAL_TAG
+            self.depth = 1
         elif c in self._VALID_AA:
             self.current_aa = c
             self.state = SEQ
@@ -3018,8 +3028,7 @@ class Parser:
             self.index += 1
             self.depth = 1
         elif c == "/":
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
+            self.init_charge_state()
         elif c == "+":
             self._handle_chimeric_separator()
         elif c == "(":
@@ -3055,6 +3064,7 @@ class Parser:
         elif c == "[":
             self.current_tag.bound()
             self.state = TAG_BEFORE
+            self.depth = 1
         else:
             raise ProFormaError(
                 f"Error In State {self.state}, unexpected {c} found at index {self.index}",
@@ -3134,8 +3144,7 @@ class Parser:
 
     def handle_post_tag_after(self, c: str):
         if c == "/":
-            self.state = CHARGE_START
-            self.charge_buffer = NumberParser()
+            self.init_charge_state()
         elif c == "+":
             self._handle_chimeric_separator()
         elif c == "[":
@@ -3935,12 +3944,140 @@ def to_proforma(
         if local_charge != charge_state.charge:
             primary.append("/{!s}".format(charge_state.format_local(local_charge_to_remove=local_charge)))
     if labile_modifications:
-        primary.extendleft(["{{{!s}}}".format(m) for m in labile_modifications])
+        primary.extendleft(reversed(["{{{!s}}}".format(m) for m in labile_modifications]))
     if unlocalized_modifications:
         primary.appendleft("?")
-        primary.extendleft(["[{!s}]".format(m) for m in unlocalized_modifications])
+        primary.extendleft(reversed(["[{!s}]".format(m) for m in unlocalized_modifications]))
     primary.appendleft("".join(buffer))
     return "".join(primary)
+
+
+DEFAULT_MASS_TOLERANCE = 0.01
+
+
+class _ScopeModifications(NamedTuple):
+    """What the modifications in one scope add up to, split by how each one can be compared."""
+
+    composition: Composition
+    """The summed composition of the tags whose composition is known."""
+    uncomposed: Counter
+    """How many times each tag occurs whose vocabulary gives a mass but no composition, by its key."""
+    shift_count: int
+    """How many bare mass shifts there are."""
+    shift_mass: float
+    """The summed mass of the bare mass shifts."""
+    mass: float
+    """The summed mass of every tag."""
+
+    @property
+    def resolved(self) -> bool:
+        """Whether every tag in the scope resolved to a composition."""
+        return not self.uncomposed and not self.shift_count
+
+
+def _aggregate_modifications(tags: Optional[Iterable[TagBase]], ignore_missing: bool = False
+                             ) -> _ScopeModifications:
+    """
+    Sum the modifications in one scope.
+
+    A scope is a single residue, a terminus, or any other place where several tags
+    stack and together describe one chemical change.
+
+    Parameters
+    ----------
+    tags : :class:`~.Iterable` of :class:`TagBase`, optional
+        The tags found at one scope. Tags which are not modifications, such as
+        :class:`InformationTag` or :class:`LocalizationMarker`, are skipped.
+    ignore_missing : bool, optional
+        If :const:`True`, tags which cannot be resolved are skipped. If :const:`False`
+        (default), a :class:`ModificationMassNotFoundError` is raised for them.
+
+    Returns
+    -------
+    :class:`_ScopeModifications`
+    """
+    composition = Composition()
+    uncomposed = Counter()
+    shift_mass = 0.0
+    shift_count = 0
+    mass = 0.0
+    for tag in tags or ():
+        modification = tag.find_modification()
+        if modification is None:
+            continue
+        try:
+            tag_mass = modification.mass
+        except (ProFormaError, KeyError, AttributeError) as err:
+            if ignore_missing:
+                continue
+            raise ModificationMassNotFoundError(
+                f"No mass found for tag {modification}") from err
+        mass += tag_mass
+        if isinstance(modification, MassModification):
+            shift_mass += tag_mass
+            shift_count += 1
+            continue
+        tag_composition = None
+        if modification.has_composition():
+            try:
+                tag_composition = modification.composition
+            except (ProFormaError, KeyError, AttributeError):
+                tag_composition = None
+        if tag_composition is None:
+            uncomposed[modification.key] += 1
+        else:
+            composition += tag_composition
+    return _ScopeModifications(composition, uncomposed, shift_count, shift_mass, mass)
+
+
+def modifications_equivalent(tags_a: Optional[Iterable[TagBase]],
+                             tags_b: Optional[Iterable[TagBase]],
+                             mass_tolerance: float = DEFAULT_MASS_TOLERANCE,
+                             allow_mass_shifts: bool = False,
+                             ignore_missing: bool = False) -> bool:
+    """
+    Test whether two collections of tags describe the same chemical change.
+
+    The tags are compared as a sum, not one by one, so a single combined tag is
+    equivalent to the stacked tags that add up to it: ``[Formula:H-2C1O1]`` is
+    equivalent to ``[UNIMOD:5][UNIMOD:385]``.
+
+    Use this when aligning residues yourself. To compare whole peptidoforms, see
+    :meth:`ProForma.is_equivalent`.
+
+    Parameters
+    ----------
+    tags_a, tags_b : :class:`~.Iterable` of :class:`TagBase`, optional
+        The two collections of tags to compare. Tags which are not modifications
+        are skipped.
+    mass_tolerance : float, optional
+        The absolute tolerance in daltons for mass comparisons.
+        Defaults to :const:`DEFAULT_MASS_TOLERANCE`.
+    allow_mass_shifts : bool, optional
+        By default (:const:`False`), known compositions must sum to the same
+        composition, vocabulary terms without a composition must match by identity
+        and count, and bare mass shifts are compared by their summed masses within
+        `mass_tolerance`. If :const:`True` and either side has a tag without a
+        composition, the total mass of each side is compared within `mass_tolerance`.
+    ignore_missing : bool, optional
+        If :const:`True`, tags which cannot be resolved are skipped. If :const:`False`
+        (default), a :class:`ModificationMassNotFoundError` is raised for them.
+
+    Returns
+    -------
+    bool
+
+    .. versionadded:: 5.1
+    """
+    scope_a = _aggregate_modifications(tags_a, ignore_missing)
+    scope_b = _aggregate_modifications(tags_b, ignore_missing)
+    if scope_a.resolved and scope_b.resolved:
+        return scope_a.composition == scope_b.composition
+    if allow_mass_shifts:
+        return abs(scope_a.mass - scope_b.mass) <= mass_tolerance
+    return (scope_a.composition == scope_b.composition
+            and scope_a.uncomposed == scope_b.uncomposed
+            and abs(scope_a.shift_mass - scope_b.shift_mass) <= mass_tolerance)
 
 
 class _ProFormaProperty(Generic[T]):
@@ -4034,23 +4171,27 @@ class ProForma(object):
 
     def __getitem__(self, i: Union[int, slice]):
         if isinstance(i, slice):
+            n = len(self)
+            # negative or missing bounds become positions in the sequence
+            start, stop, step = i.indices(n)
+            if step != 1:
+                raise ValueError("Slicing a ProForma sequence with a step is not supported")
+            stop = max(start, stop)
             props = self.properties.copy()
             ivs = []
             for iv in props['intervals']:
-                iv = iv._update_coordinates_sliced(
-                    i.start, i.stop)
+                iv = iv._update_coordinates_sliced(start, stop)
                 if iv is None:
                     continue
                 ivs.append(iv)
             props['intervals'] = ivs
 
-            if not (i.start is None or i.start == 0):
+            if start != 0:
                 props['n_term'] = None
-            n = len(self)
-            if not (i.stop is None or i.stop >= n):
+            if stop < n:
                 props['c_term'] = None
 
-            subseq = self.__class__(self.sequence[i], props)
+            subseq = self.__class__(self.sequence[start:stop], props)
             if subseq.group_ids:
                 kept_group_ids = []
                 for group_id in subseq.group_ids:
@@ -4091,6 +4232,156 @@ class ProForma(object):
 
     def __ne__(self, other):
         return not self == other
+
+    def _modifications_at(self, index: int, amino_acid: str,
+                          tags: Optional[List[TagBase]], length: int) -> List[TagBase]:
+        """The tags at one residue, including any fixed modifications which apply there."""
+        applied = list(tags or ())
+        for rule in self.fixed_modifications:
+            if rule.is_valid(amino_acid, index == 0, index == length - 1):
+                applied.append(rule.modification_tag)
+        return applied
+
+    def _intervals_equivalent(self, other: "ProForma", compare: Callable[..., bool]) -> bool:
+        """Compare tagged intervals, requiring the same spans and equivalent tags on each."""
+        def spans(peptidoform: "ProForma") -> Dict[Tuple[int, Optional[int], bool], List[TagBase]]:
+            grouped: Dict[Tuple[int, Optional[int], bool], List[TagBase]] = {}
+            for interval in peptidoform.intervals:
+                key = (interval.start, interval.end, interval.ambiguous)
+                grouped.setdefault(key, []).extend(interval.tags or ())
+            return grouped
+
+        mine, theirs = spans(self), spans(other)
+        if set(mine) != set(theirs):
+            return False
+        return all(compare(mine[key], theirs[key]) for key in mine)
+
+    def is_equivalent(self, other: Union["ProForma", str, None],
+                      mass_tolerance: float = DEFAULT_MASS_TOLERANCE,
+                      allow_mass_shifts: bool = False,
+                      include_labile: bool = True,
+                      include_unlocalized: bool = True,
+                      include_intervals: bool = True,
+                      include_isotopes: bool = True,
+                      include_charge: bool = False,
+                      ignore_missing: bool = False) -> bool:
+        """
+        Test whether this peptidoform and `other` describe the same molecule, however each is written.
+
+        ProForma lets one peptidoform be written in several ways: a Unimod accession, a
+        modification name, a formula, a bare mass shift, or several stacked tags against
+        one combined tag. :meth:`__eq__` compares the parse tree, so those spellings are
+        not equal to it. This method compares what they describe instead.
+
+        The residues must match exactly and in order. At every residue, every terminus and
+        every other scope the modifications are compared as a *sum*, so stacked tags are
+        equivalent to the one combined tag that adds up to them. Known compositions are
+        compared by their elemental totals. Matching a bare mass shift to a named
+        modification or formula by mass requires `allow_mass_shifts=True`.
+
+        Equating I with L, or deamidated N and Q with D and E, is a scoring choice rather
+        than a ProForma one, and stays with the caller.
+
+        Parameters
+        ----------
+        other : :class:`ProForma` or str
+            The peptidoform to compare against. A string is parsed first.
+        mass_tolerance : float, optional
+            The absolute tolerance in daltons used when a scope is compared by mass.
+            Defaults to :const:`DEFAULT_MASS_TOLERANCE`, which is wide enough for the
+            three decimal places mass shifts are usually written with.
+        allow_mass_shifts : bool, optional
+            By default (:const:`False`), each scope compares known compositions by their
+            elemental totals, vocabulary terms without a composition by identity and count,
+            and bare mass shifts by their summed masses. If :const:`True` and any tag in
+            a scope lacks composition, compare the total masses within `mass_tolerance`.
+            See :func:`modifications_equivalent`.
+        include_labile : bool, optional
+            Compare labile modifications, as a sum over all of them. Defaults to :const:`True`.
+        include_unlocalized : bool, optional
+            Compare unlocalized modifications, as a sum over all of them. Defaults to :const:`True`.
+        include_intervals : bool, optional
+            Compare tagged intervals. Two peptidoforms are equivalent only if their intervals
+            cover the same spans and each span carries equivalent tags, so an uncertain
+            localization is never equivalent to a definite one. If :const:`False`, interval
+            tags are left out of the comparison rather than moved onto a residue.
+            Defaults to :const:`True`.
+        include_isotopes : bool, optional
+            Require the same stable isotope labels. The labels are compared as written and
+            are not applied to the sequence first. Defaults to :const:`True`.
+        include_charge : bool, optional
+            Compare the charge state and its adducts. Defaults to :const:`False`, so that
+            the neutral molecule is compared, as in :meth:`composition`.
+        ignore_missing : bool, optional
+            If :const:`True`, tags which cannot be resolved are skipped. If :const:`False`
+            (default), a :class:`ModificationMassNotFoundError` is raised for them.
+
+        Returns
+        -------
+        bool
+
+        Examples
+        --------
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[Oxidation]K")
+        True
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[Formula:O]K")
+        True
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[+15.995]K")
+        False
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPM[+15.995]K", allow_mass_shifts=True)
+        True
+        >>> ProForma.parse("[Formula:H-2C1O1]-PEPTIDE").is_equivalent("[UNIMOD:5][UNIMOD:385]-PEPTIDE")
+        True
+
+        The same mass at a different position is a different molecule:
+
+        >>> ProForma.parse("PEPM[UNIMOD:35]K").is_equivalent("PEPMK[UNIMOD:35]")
+        False
+
+        See Also
+        --------
+        modifications_equivalent
+
+        .. versionadded:: 5.1
+        """
+        if other is None:
+            return False
+        if isinstance(other, str):
+            other = self.parse(other)
+
+        if [aa for aa, _ in self.sequence] != [aa for aa, _ in other.sequence]:
+            return False
+
+        if include_isotopes and (sorted(isotope.isotope for isotope in self.isotopes) !=
+                                 sorted(isotope.isotope for isotope in other.isotopes)):
+            return False
+
+        if include_charge and self.charge_state != other.charge_state:
+            return False
+
+        compare = partial(modifications_equivalent,
+                          mass_tolerance=mass_tolerance,
+                          allow_mass_shifts=allow_mass_shifts,
+                          ignore_missing=ignore_missing)
+
+        length = len(self.sequence)
+        for i, ((amino_acid, tags), (_, other_tags)) in enumerate(zip(self.sequence, other.sequence)):
+            if not compare(self._modifications_at(i, amino_acid, tags, length),
+                           other._modifications_at(i, amino_acid, other_tags, length)):
+                return False
+
+        if not compare(self.n_term, other.n_term):
+            return False
+        if not compare(self.c_term, other.c_term):
+            return False
+        if include_labile and not compare(self.labile_modifications, other.labile_modifications):
+            return False
+        if include_unlocalized and not compare(self.unlocalized_modifications,
+                                               other.unlocalized_modifications):
+            return False
+        if include_intervals and not self._intervals_equivalent(other, compare):
+            return False
+        return True
 
     def __iter__(self):
         return iter(self.sequence)
@@ -4520,7 +4811,9 @@ class ProForma(object):
             "fixed_modifications",
             "isotopes",
         ]:
-            properties[k] = [v.copy() for v in properties[k]]
+            if properties[k] is not None:  # a slice has None for the termini it cut off
+                properties[k] = [v.copy() for v in properties[k]]
+        properties['intervals'] = [iv.copy() for iv in (properties.get('intervals') or [])]
         properties['names'] = properties['names'].copy()
         return self.__class__(sequence, properties)
 
@@ -4577,6 +4870,7 @@ class ProForma(object):
             aa_comp = std_aa_comp
         try:
             for i, (aa, tags) in enumerate(self.sequence):
+                aa = aa.upper()  # as in `mass`, since the parser accepts lowercase residues
                 if aa != 'X':
                     comp += aa_comp[aa]
                 for tag in tags or []:

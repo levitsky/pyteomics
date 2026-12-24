@@ -76,6 +76,20 @@ import warnings
 from . import auxiliary as aux
 
 
+def _parse_header_lines(lines, comments):
+    header = {}
+    for line in lines:
+        line = line.strip()
+        if line == 'BEGIN IONS':
+            break
+        if not line or line[0] in comments:
+            continue
+        key, sep, value = line.partition('=')
+        if sep:
+            header[key.lower()] = value.strip()
+    return header
+
+
 class MGFBase(aux.MaskedArrayConversionMixin):
     """Abstract mixin class representing an MGF file. Subclasses implement different approaches to parsing."""
     _comments = set('#;!/')
@@ -196,15 +210,7 @@ class MGFBase(aux.MaskedArrayConversionMixin):
         return self._header
 
     def _read_header_lines(self, header_lines):
-        header = {}
-        for line in header_lines:
-            if line.strip() == 'BEGIN IONS':
-                break
-            l = line.split('=')
-            if len(l) == 2:
-                key = l[0].lower()
-                val = l[1].strip()
-                header[key] = val
+        header = _parse_header_lines(header_lines, self._comments)
         if 'charge' in header:
             header['charge'] = self.parse_precursor_charge(header['charge'], True)
         self._header = header
@@ -599,7 +605,10 @@ def get_spectrum(source, title, *args, **kwargs):
 
     """
     with read(source, *args, **kwargs) as f:
-        return f[title]
+        try:
+            return f[title]
+        except KeyError:  # documented to return None for a title that is not found
+            return None
 
 
 @aux._keepstate
@@ -620,15 +629,7 @@ def read_header(source):
     header : dict
     """
     with aux._file_obj(source, 'r') as source:
-        header = {}
-        for line in source:
-            if line.strip() == 'BEGIN IONS':
-                break
-            l = line.split('=')
-            if len(l) == 2:
-                key = l[0].lower()
-                val = l[1].strip()
-                header[key] = val
+        header = _parse_header_lines(source, MGF._comments)
         if 'charge' in header:
             header['charge'] = aux._parse_charge(header['charge'], True)
         return header
@@ -809,13 +810,7 @@ def write(spectra, output=None, header='', key_order=_default_key_order, fragmen
         else:
             head_lines = list(header)
             head_str = '\n'.join(header)
-        head_dict = {}
-        for line in head_lines:
-            if not line.strip() or any(line.startswith(c) for c in MGF._comments):
-                continue
-            l = line.split('=')
-            if len(l) == 2:
-                head_dict[l[0].lower()] = l[1].strip()
+        head_dict = _parse_header_lines(head_lines, MGF._comments)
     if head_str:
         output.write(head_str + '\n\n')
 
@@ -843,13 +838,13 @@ def write(spectra, output=None, header='', key_order=_default_key_order, fragmen
                     X[:, 0] = spectrum['m/z array']
                     X[:, 1] = spectrum['intensity array']
                     np.savetxt(output, X, fmt=np_format_2)
-                elif isinstance(spectrum.get('charge array'), np.ndarray):
+                elif write_charges and isinstance(spectrum.get('charge array'), np.ndarray):
                     X = np.empty((len(spectrum['m/z array']), 3))
                     X[:, 0] = spectrum['m/z array']
                     X[:, 1] = spectrum['intensity array']
                     X[:, 2] = spectrum['charge array']
                     np.savetxt(output, X, fmt=np_format_3)
-                elif isinstance(spectrum.get('ion array'), np.ndarray):
+                elif write_ions and isinstance(spectrum.get('ion array'), np.ndarray):
                     X = np.empty((len(spectrum['m/z array']), 3), dtype=object)
                     X[:, 0] = spectrum['m/z array']
                     X[:, 1] = spectrum['intensity array']

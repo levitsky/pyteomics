@@ -176,9 +176,7 @@ class MS1Base(aux.ArrayConversionMixin):
             self._handle_S(self._pending_line, None, params)
         else:
             reading_spectrum = False
-        line_count = 0
-        for i, line in enumerate(lines):
-            line_count = i
+        for line in lines:
             sline = line.strip().split(None, 2)
             if not sline:
                 continue
@@ -204,7 +202,7 @@ class MS1Base(aux.ArrayConversionMixin):
                     else:  # this must be a peak list
                         self._handle_peak(line, sline, info)
         self._pending_line = None
-        if line_count == 0:
+        if not reading_spectrum:
             return
         return self._make_scan(info)
 

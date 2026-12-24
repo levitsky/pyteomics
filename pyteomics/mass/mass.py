@@ -108,6 +108,7 @@ key, mass of the most abundant isotope and 1.0 abundance.
 """
 
 PROTON = 'H+'
+ELECTRON = 'e-'
 
 
 def _make_isotope_string(element_name, isotope_num):
@@ -433,6 +434,11 @@ class Composition(BasicComposition):
                     charge, carrier_charge))
             num = charge // carrier_charge
             carrier_mass = carrier_comp.mass(mass_data=mass_data, average=average, charge=0)
+            if any(carrier_comp.values()) and PROTON not in carrier_comp and ELECTRON not in carrier_comp:
+                # A carrier given as a formula, such as "H+" or "Na+", is an ion:
+                # it has lost (or gained) one electron per unit of charge.
+                electron_data = mass_data if ELECTRON in mass_data else nist_mass
+                carrier_mass -= carrier_charge * electron_data[ELECTRON][0][0]
 
         if charge and (composition is None or not composition['H+']):
             mass += carrier_mass * num
@@ -467,11 +473,15 @@ class Composition(BasicComposition):
             Examples of `charge_carrier`: "H+", "NH3+"
             (here, 3 is part of the composition, and + is a single charge),
             "Fe+2" ("Fe" is the formula and "+2" is the charge).
+            The carrier is an ion, so its mass is that of the formula less one electron
+            per unit of charge: "H+" is the same as the default proton.
             .. note :: `charge` must be a multiple of `charge_carrier` charge.
 
             If dict, it is the atomic composition of the group.
             In this case, the charge can be passed separately as `carrier_charge`
             or it will be deduced from the number of protons in `charge_carrier`.
+            Unless the composition contains protons ("H+") or electrons ("e-"),
+            one electron mass per unit of `carrier_charge` is subtracted from it, as for a string.
         carrier_charge : int, optional
             Charge of the charge carrier group (if `charge_carrier` is specified
             as a composition dict).
@@ -501,12 +511,17 @@ class Composition(BasicComposition):
         """
         mass_data = kwargs.get('mass_data', nist_mass)
 
+        composition = self
+        if 'ion_type' in kwargs:
+            composition = Composition(self, ion_type=kwargs['ion_type'],
+                                      ion_comp=kwargs.get('ion_comp', std_ion_comp))
+
         # Calculate mass
         mass = 0.0
         average = kwargs.get('average', False)
 
         try:
-            for isotope_string, amount in self.items():
+            for isotope_string, amount in composition.items():
                 element_name, isotope_num = _parse_isotope_string(isotope_string)
                 # Calculate average mass if required and the isotope number is
                 # not specified.
@@ -519,7 +534,7 @@ class Composition(BasicComposition):
         except KeyError as e:
             raise PyteomicsError('No mass information for element: {}'.format(e.args[0]))
 
-        return self._mass_to_mz(mass, self, **kwargs)
+        return self._mass_to_mz(mass, composition, **kwargs)
 
 
 std_aa_comp.update({
@@ -640,6 +655,8 @@ def calculate_mass(*args, **kwargs):
         Examples of `charge_carrier`: "H+", "NH3+"
         (here, 3 is part of the composition, and + is a single charge),
         "Fe+2" ("Fe" is the formula and "+2" is the charge).
+        The carrier is an ion, so its mass is that of the formula less one electron
+        per unit of charge: "H+" is the same as the default proton.
 
         .. note ::
             `charge` must be a multiple of `charge_carrier` charge.
@@ -647,6 +664,8 @@ def calculate_mass(*args, **kwargs):
         If dict, it is the atomic composition of the group.
         In this case, the charge can be passed separately as `carrier_charge`
         or it will be deduced from the number of protons in `charge_carrier`.
+        Unless the composition contains protons ("H+") or electrons ("e-"),
+        one electron mass per unit of `carrier_charge` is subtracted from it, as for a string.
     carrier_charge : int, optional
         Charge of the charge carrier group (if `charge_carrier` is specified
         as a composition dict).
@@ -688,11 +707,11 @@ def calculate_mass(*args, **kwargs):
     for k in ['charge', 'charge_carrier', 'carrier_charge', 'absolute']:
         if k in kwargs:
             mass_kw[k] = kwargs.pop(k)
-    # Make a copy of `composition` keyword argument.
     if 'composition' in kwargs:
-        composition = Composition(kwargs.pop('composition'))
-    else:
-        composition = Composition(*args, **kwargs)
+        args = (kwargs.pop('composition'),)
+    composition = Composition(*args, **kwargs)
+    # The constructor has already applied the ion type to this composition.
+    kwargs.pop('ion_type', None)
     kwargs.update(mass_kw)
     return composition.mass(**kwargs)
 
@@ -743,10 +762,10 @@ def most_probable_isotopic_composition(*args, **kwargs):
                    else Composition(*args, **kwargs))
 
     # Removing isotopes from the composition.
-    for isotope_string in composition:
+    for isotope_string in list(composition):
         element_name, isotope_num = _parse_isotope_string(isotope_string)
         if isotope_num:
-            composition[element_name] += composition.pop(isotope_string)
+            composition[element_name] = composition.get(element_name, 0) + composition.pop(isotope_string)
 
     mass_data = kwargs.get('mass_data', nist_mass)
     elements_with_isotopes = kwargs.get('elements_with_isotopes')
@@ -764,14 +783,18 @@ def most_probable_isotopic_composition(*args, **kwargs):
                 continue
             first_iso, second_iso = isotopes
 
+            # The number of the second isotopes is the mode of the binomial
+            # distribution over the two isotopes.
+            n = composition[element_name]
+            n_second = math.floor((n + 1) * second_iso[1] / (first_iso[1] + second_iso[1]))
+
             # Write the number of isotopes of the most abundant type.
             first_iso_str = _make_isotope_string(element_name, first_iso[0])
-            isotopic_composition[first_iso_str] = int(math.ceil(
-                composition[element_name])) * first_iso[1]
+            isotopic_composition[first_iso_str] = n - n_second
 
             # Write the number of the second isotopes.
             second_iso_str = _make_isotope_string(element_name, second_iso[0])
-            isotopic_composition[second_iso_str] = composition[element_name] - isotopic_composition[first_iso_str]
+            isotopic_composition[second_iso_str] = n_second
         else:
             isotopic_composition[element_name] = composition[element_name]
 
@@ -880,7 +903,8 @@ def isotopologues(*args, **kwargs):
     report_abundance = kwargs.get('report_abundance', False)
     composition = Composition(kwargs['composition']) if 'composition' in kwargs else Composition(*args, **kwargs)
     other_kw = kwargs.copy()
-    for k in Composition._kw_sources:
+    # the composition above already has the ion type and charge applied
+    for k in Composition._kw_sources | {'ion_type', 'charge'}:
         other_kw.pop(k, None)
 
     dict_elem_isotopes = {}

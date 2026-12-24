@@ -271,17 +271,17 @@ provided as a formula or as a Composition/dict.
 Finally, you can find the most probable isotopic composition for a substance
 with :py:func:`pyteomics.mass.most_probable_isotopic_composition` function. The
 substance is specified as a formula, a :py:class:`pyteomics.mass.Composition`
-object or a modX sequence string.
+object or a modX sequence string. The function returns the most probable isotopic composition and its abundance::
 
 .. code-block:: python
 
     >>> from pyteomics import mass
     >>> mass.most_probable_isotopic_composition(formula='H2SO4')
-    Composition({'H[1]': 2.0,  'H[2]': 0.0,  'O[16]': 4.0,  'O[17]': 0.0,  'S[32]': 1.0,  'S[33]': 0.0})
+    (Composition({'H[1]': 2, 'S[32]': 1, 'O[16]': 4}), 0.9404842232093018)
     >>> mass.most_probable_isotopic_composition(formula='C300H602')
-    Composition({'C[12]': 297.0, 'C[13]': 3.0, 'H[1]': 602.0, 'H[2]': 0.0})
+    (Composition({'C[12]': 297, 'C[13]': 3, 'H[1]': 602}), 0.2086217335468455)
     >>> mass.most_probable_isotopic_composition(sequence='PEPTIDE'*100)
-    Composition({'C[12]': 3364.0,  'C[13]': 36.0,  'H[1]': 5102.0,  'H[2]': 0.0, 'N[14]': 698.0,  'N[15]': 2.0,  'O[16]':  398.0,  'O[17]': 3.0})
+    (Composition({'H[1]': 5101, 'H[2]': 1, 'C[12]': 3364, 'C[13]': 36, 'O[16]': 1398, 'O[18]': 3, 'N[14]': 697, 'N[15]': 3}), 0.0006164866605174921)
 
 The information about chemical elements, their isotopes and relative abundances
 is stored in the :py:data:`pyteomics.mass.nist_mass` dictionary.

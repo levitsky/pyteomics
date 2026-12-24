@@ -87,6 +87,18 @@ class MzTabTest(unittest.TestCase):
              ])
         reader.file.close()
 
+    def test_custom_column_with_index(self):
+        from io import StringIO
+        reader = mztab.MzTab(StringIO('MTD\tmzTab-version\t1.0.0\nPSH\tPSM_ID\topt_assay[1]_score\nPSM\t1\t0.5\n'),
+                             table_format=lambda table: table)
+        self.assertEqual(dict(reader.spectrum_match_table[0]), {'PSM_ID': 1, 'opt_assay[1]_score': 0.5})
+
+    def test_nested_path_keys(self):
+        gathered = mztab.MzTab._collapse_collections(None, {'a[1]_b[2]_c[3]': 'x', 'ms_run[1]': 'y'})
+        self.assertEqual(gathered.get_path('a[1]_b[2]_c[3]'), 'x')
+        self.assertEqual(gathered['ms_run'][1], 'y')
+        self.assertEqual(list(gathered['a'][1]), ['b'])
+
     def test_missing_version(self):
         class OverridingMzTab(mztab.MzTab):
             def _parse(self):
@@ -98,6 +110,14 @@ class MzTabTest(unittest.TestCase):
             assert reader.version == '1.0.0'
             reader.file.close()
         assert len(w) > 0
+
+    def test_empty_cells_at_end_of_line(self):
+        from io import StringIO
+        reader = mztab.MzTab(StringIO('MTD\tmzTab-version\t1.0.0\nMTD\tdescription\t\nCOM\n'
+                                      'PSH\tPSM_ID\tsequence\nPSM\t1\t\n'), table_format='dict')
+        self.assertEqual(reader.metadata['description'], '')
+        self.assertEqual(reader.comments, [''])
+        self.assertEqual(reader.spectrum_match_table['rows'], [{'PSM_ID': 1, 'sequence': ''}])
 
     def test_override(self):
         class OverridingMzTab(mztab.MzTab):

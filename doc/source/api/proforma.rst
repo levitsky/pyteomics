@@ -174,6 +174,8 @@ High Level Interface
 
 .. autoclass:: ProForma
 
+.. autofunction:: modifications_equivalent
+
 
 Tag Types
 ---------
