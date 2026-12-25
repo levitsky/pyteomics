@@ -80,9 +80,16 @@ def _calculate_qvalues(scores, isdecoy, peps=False, **kwargs):
 
     # Make sure that q-values are equal for equal scores (conservatively)
     # and that q-values are monotonic
-    for i in range(scores.size - 1, 0, -1):
-        if (scores[i] == scores[i - 1] or q[i - 1] > q[i]):
-            q[i - 1] = q[i]
+    if np.isnan(q).any():
+        # Preserve comparison semantics instead of propagating NaNs backwards.
+        for i in range(scores.size - 1, 0, -1):
+            if scores[i] == scores[i - 1] or q[i - 1] > q[i]:
+                q[i - 1] = q[i]
+    else:
+        # Only the last estimate in a tied group participates in the
+        # suffix minimum. Earlier entries inherit the group's result.
+        q[:-1][scores[:-1] == scores[1:]] = np.inf
+        np.minimum.accumulate(q[::-1], out=q[::-1])
 
     return q
 
