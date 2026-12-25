@@ -114,6 +114,16 @@ class ReadWriteTest(unittest.TestCase):
             self.assertEqual(list(fasta.decoy_entries(f, decoy_only=True, prefix='PREFIX_', mode='reverse')),
                 [('PREFIX_' + a, b[::-1]) for a, b in self.fasta_entries_long])
 
+    def test_decoy_db_ignore_comments(self):
+        with fasta.decoy_db(self.fasta_file, prefix='PREFIX_', ignore_comments=True) as f:
+            self.assertEqual(list(f), self.fasta_entries_short +
+                [('PREFIX_' + a, b[::-1]) for a, b in self.fasta_entries_short])
+
+    def test_decoy_db_parser(self):
+        with fasta.decoy_db(self.fasta_file, prefix='PREFIX_', parser=str.split) as f:
+            self.assertEqual(list(f), [(a.split(), b) for a, b in self.fasta_entries_long] +
+                [(('PREFIX_' + a).split(), b[::-1]) for a, b in self.fasta_entries_long])
+
 
 class CommentLineTest(unittest.TestCase):
     entries = [('P1 first protein', 'MKVLL'), ('P2 second protein', 'ACDE')]
