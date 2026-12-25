@@ -42,6 +42,8 @@ def linear_regression_vertical(x, y=None, a=None, b=None):
         pass
     elif b is not None:
         # least-squares slope with the intercept held at b
+        x = x.astype(np.result_type(x.dtype, np.float64), copy=False)
+        y = y.astype(np.result_type(y.dtype, np.float64), copy=False)
         a = ((y - b) * x).sum() / (x * x).sum()
     else:
         a, b = np.polyfit(x, y, 1)
