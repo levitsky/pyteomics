@@ -194,6 +194,9 @@ class BasicComposition(defaultdict, Counter):
         return self * (-1)
 
     def __isub__(self, other):
+        if other is self:
+            self.clear()
+            return self
         for elem, cnt in other.items():
             self[elem] -= cnt
         return self
