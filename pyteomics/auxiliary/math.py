@@ -88,10 +88,10 @@ def linear_regression_perpendicular(x, y=None):
             raise PyteomicsError(
                 'If `y` is not given, x.shape should be (N, 2), given: {}'.format(x.shape))
         data = x
-    mu = data.mean(axis=0)
+    mu = data.mean(axis=0, dtype=np.float64)
     eigenvectors, eigenvalues, V = np.linalg.svd((data - mu).T, full_matrices=False)
     a = eigenvectors[1][0] / eigenvectors[0][0]
-    xm, ym = data.mean(axis=0)
+    xm, ym = mu
     b = ym - a * xm
 
     r = np.corrcoef(data[:, 0], data[:, 1])[0, 1]
