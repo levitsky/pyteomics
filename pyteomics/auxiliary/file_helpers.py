@@ -665,6 +665,22 @@ class OffsetIndex(OrderedDict, WritableIndex):
         self._invalidate()
         return super(OffsetIndex, self).__setitem__(key, value)
 
+    def __delitem__(self, key):
+        self._invalidate()
+        return super(OffsetIndex, self).__delitem__(key)
+
+    def clear(self):
+        self._invalidate()
+        return super(OffsetIndex, self).clear()
+
+    def popitem(self, last=True):
+        self._invalidate()
+        return super(OffsetIndex, self).popitem(last)
+
+    def move_to_end(self, key, last=True):
+        self._invalidate()
+        return super(OffsetIndex, self).move_to_end(key, last)
+
     def pop(self, *args, **kwargs):
         self._invalidate()
         return super(OffsetIndex, self).pop(*args, **kwargs)
