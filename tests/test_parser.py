@@ -51,6 +51,12 @@ class ParserTest(unittest.TestCase):
             self.assertEqual(8, len(parser.parse('PEPTIDEoxM', split=split, labels=labels, allow_unknown_modifications=True)))
             self.assertEqual(8, len(parser.parse('PEPpSTIDE', split=split, labels=labels)))
 
+    def test_to_proforma_with_termini_shown_or_split(self):
+        self.assertEqual(parser.to_proforma(parser.parse('PEPTIDE', show_unmodified_termini=True)), 'PEPTIDE')
+        self.assertEqual(parser.to_proforma(parser.parse('pAA', split=True), aa_mass={'p': 79.97}), 'A[+79.97]A')
+        self.assertEqual(parser.to_proforma(parser.parse('AA', True, split=True)), 'AA')
+        self.assertEqual(parser.to_proforma(parser.parse('A', True, split=True)), 'A')
+
     def test_tostring(self):
         for seq in self.simple_sequences:
             self.assertEqual(seq, parser.tostring(parser.parse(seq, labels=uppercase)))
