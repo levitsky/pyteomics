@@ -129,6 +129,11 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(parser.num_sites('PEPTIDEK', 'Trypsin'), 0)
         self.assertEqual(parser.num_sites('DPEPTIE', 'Asp-N'), 0)
 
+    def test_cleave_with_compiled_rule(self):
+        import re
+        self.assertEqual(parser.cleave('AKAK', re.compile('K')), {'AK'})
+        self.assertEqual(parser.num_sites('AKAK', re.compile('K')), 1)
+
     def test_cleave_semi(self):
         self.assertEqual(parser.xcleave('PEPTIDEKS', 'trypsin', semi=True),
             [(0, 'PEPTIDEK'), (0, 'P'), (0, 'PE'), (0, 'PEP'), (0, 'PEPT'), (0, 'PEPTI'), (0, 'PEPTID'), (0, 'PEPTIDE'),
