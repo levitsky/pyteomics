@@ -3,7 +3,7 @@ import pyteomics
 pyteomics.__path__ = [path.abspath(path.join(path.dirname(__file__), path.pardir, 'pyteomics'))]
 from itertools import product
 import unittest
-from pyteomics.pepxml import PepXML, read, chain, filter
+from pyteomics.pepxml import PepXML, read, chain, filter, filter_df
 from data import pepxml_results
 
 
@@ -33,6 +33,14 @@ class PepxmlTest(unittest.TestCase):
             specs = [item['spectrum'] for item in reader]
             self.assertEqual(list(reader.index['spectrum_query']), specs)
             self.assertEqual(reader[specs[-1]], pepxml_results[-1])
+
+    def test_filter_df_sep(self):
+        import pandas as pd
+        for sep in [',', ';']:
+            df = pd.DataFrame({'expect': [0.001, 0.002],
+                'protein': ['DECOY_A' + sep + 'B', 'DECOY_C' + sep + 'DECOY_D']})
+            fdf = filter_df(df, fdr=1, sep=sep, remove_decoy=False)
+            self.assertEqual(list(fdf['is decoy']), [False, True])
 
 
 if __name__ == '__main__':
