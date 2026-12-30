@@ -784,33 +784,27 @@ def icleave(sequence, rule, missed_cleavages=0, min_length=None, max_length=None
             warnings.warn('Interpreting the rule as a regular expression: {}. Did you mistype the rule? '
                 'Specify `regex=True` to silence this warning.'.format(rule))
     exception = expasy_rules.get(exception, exception)
-    ml = missed_cleavages + 2
-    trange = range(ml)
-    cleavage_sites = deque([0], maxlen=ml)
+    # Keep only the starts that can still produce a peptide at the next cut.
+    cleavage_sites = deque([0], maxlen=missed_cleavages + 1)
+    sequence_length = len(sequence)
     if min_length is None:
         min_length = 1
     if max_length is None:
-        max_length = len(sequence)
-    cl = 1
+        max_length = sequence_length
     if exception is not None:
         exceptions = {x.end() for x in re.finditer(exception, sequence)}
     # Sites at the very start or end of the sequence (zero-width rules like '(?=[BD])'
     # or lookbehind rules like '(?<=[KR])(?!P)') coincide with the termini, which are
     # already represented by the initial 0 and the final None.
-    sites = [x.end() for x in re.finditer(rule, sequence) if 0 < x.end() < len(sequence)]
-    for end in it.chain(sites, [None]):
+    for match in it.chain(re.finditer(rule, sequence), [None]):
+        end = match.end() if match is not None else None
+        if end == 0 or end == sequence_length:
+            continue
         if exception is not None and end in exceptions:
             continue
-        cleavage_sites.append(end)
-        if cl < ml:
-            cl += 1
-        for j in trange[:cl - 1]:
-            seq = sequence[cleavage_sites[j]:cleavage_sites[-1]]
+        for start in cleavage_sites:
+            seq = sequence[start:end]
             lenseq = len(seq)
-            if end is not None:
-                start = end - lenseq
-            else:
-                start = len(sequence) - lenseq
             if seq and min_length <= lenseq <= max_length:
                 yield (start, seq)
             if semi:
@@ -818,6 +812,7 @@ def icleave(sequence, rule, missed_cleavages=0, min_length=None, max_length=None
                     yield (start, seq[:k])
                 for k in range(max(1, lenseq - max_length), lenseq - min_length + 1):
                     yield (start + k, seq[k:])
+        cleavage_sites.append(end)
 
 
 def xcleave(*args, **kwargs):

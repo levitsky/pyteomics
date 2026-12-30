@@ -110,6 +110,20 @@ class ParserTest(unittest.TestCase):
             self.assertTrue(any(elem == seq
                 for elem in parser.cleave(seq, parser.expasy_rules['trypsin'], len(seq))))
 
+    def test_icleave_yields_before_scanning_all_sites(self):
+        from unittest.mock import patch
+
+        matches = parser.re.finditer('K', 'AKBKC')
+        with patch.object(parser.re, 'finditer', return_value=matches):
+            peptides = parser.icleave('AKBKC', 'K', regex=True)
+            self.assertEqual(next(peptides), (0, 'AK'))
+            self.assertEqual(next(matches).end(), 4)
+
+    def test_icleave_missed_cleavage_with_exception(self):
+        peptides = parser.icleave('AKCKDKER', 'K', missed_cleavages=1, exception='CK', regex=True)
+        self.assertEqual(list(peptides), [
+            (0, 'AK'), (0, 'AKCKDK'), (2, 'CKDK'), (2, 'CKDKER'), (6, 'ER')])
+
     def test_cleave_sites_at_termini(self):
         # Rules that match at the very start or end of the sequence must not
         # produce duplicate peptides when missed cleavages are allowed.
