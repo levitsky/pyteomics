@@ -855,6 +855,8 @@ def isotopologues(*args, **kwargs):
     The space of possible isotopic compositions is restrained by parameters
     ``elements_with_isotopes``, ``isotope_threshold``, ``overall_threshold``.
 
+    Atoms with specified isotopic state in the input are kept fixed.
+
     Parameters
     ----------
     formula : str, optional

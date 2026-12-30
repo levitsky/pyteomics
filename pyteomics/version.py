@@ -19,7 +19,7 @@ Constants
 
 """
 
-__version__ = '5.1a28'
+__version__ = '5.1a29'
 
 from collections import namedtuple
 import re

@@ -410,9 +410,9 @@ class MassTest(unittest.TestCase):
                     self.assertEqual(comp + {'N': 1, 'H': 3}, mass.std_ion_comp[ion_type[:-4]])
 
     def test_isotopologues_keep_labelled_atoms(self):
-        compositions = [dict(c) for c in mass.isotopologues(formula='CC[13]')]
+        compositions = [dict(c) for c in mass.isotopologues(formula='CC[13]C[13]2')]
         self.assertEqual(sorted(compositions, key=sorted), sorted(
-            [{'C[12]': 1, 'C[13]': 1}, {'C[13]': 2}], key=sorted))
+            [{'C[12]': 1, 'C[13]': 3}, {'C[13]': 4}], key=sorted))
 
     def test_nist_mass(self):
         self.assertTrue(all(abs(g[0][1] - 1) < 1e-6 for g in mass.nist_mass.values()))
