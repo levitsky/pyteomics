@@ -24,6 +24,11 @@ def _fix_docstring(f, **defaults):
                                lambda m: m.group() + ', optional', f.__doc__)
 
 
+def _validate_ratio(ratio):
+    if not math.isfinite(ratio) or ratio <= 0:
+        raise PyteomicsError('Size ratio must be finite and positive.')
+
+
 def _calculate_qvalues(scores, isdecoy, peps=False, **kwargs):
     """Actual q-value calculation.
 
@@ -41,8 +46,7 @@ def _calculate_qvalues(scores, isdecoy, peps=False, **kwargs):
     """
     correction = kwargs.pop('correction', 0)
     ratio = kwargs.pop('ratio', 1)
-    if ratio == 0:
-        raise PyteomicsError('Size ratio cannot be zero!')
+    _validate_ratio(ratio)
     remove_decoy = kwargs.get('remove_decoy', False)
     formula = kwargs.pop('formula', (2, 1)[bool(remove_decoy)])
     if formula not in {1, 2}:
@@ -977,8 +981,7 @@ def _make_fdr(is_decoy_prefix, is_decoy_suffix):
         """
         if formula not in {1, 2}:
             raise PyteomicsError('`formula` must be either 1 or 2.')
-        if ratio == 0:
-            raise PyteomicsError('Size ratio cannot be zero!')
+        _validate_ratio(ratio)
 
         decoy, total = _count_psms(psms, is_decoy, pep, decoy_prefix, decoy_suffix, is_decoy_prefix, is_decoy_suffix)
         if pep is not None:
@@ -1022,6 +1025,7 @@ def _make_fdr(is_decoy_prefix, is_decoy_suffix):
 fdr = _make_fdr(None, None)
 
 def _sigma_T(decoy, ratio):
+    _validate_ratio(ratio)
     return math.sqrt((decoy + 1) * (ratio + 1) / (ratio * ratio))
 
 def sigma_T(psms, is_decoy, ratio=1):
